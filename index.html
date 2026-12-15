@@ -3,113 +3,157 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://0.peerjs.com wss://0.peerjs.com; media-src 'self' blob: mediastream:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src https://0.peerjs.com wss://0.peerjs.com; media-src 'self' blob: mediastream:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Game Share</title>
-<style>
-  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#7c5cff; --ok:#3ecf8e; --warn:#f5b041; --err:#ff6b6b; }
-  * { box-sizing:border-box; }
-  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
-  main, .view { max-width:900px; margin:0 auto; padding:32px 20px; }
-  h1 { margin:0 0 4px; font-size:28px; }
-  h2 { margin:0 0 12px; font-size:18px; }
-  .sub { color:var(--muted); margin:0 0 24px; }
-  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; }
-  ol { margin:0 0 16px; padding-left:20px; color:var(--muted); }
-  ol b { color:var(--text); }
-  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:10px 18px; font:inherit; font-weight:600; cursor:pointer; }
-  button:hover { filter:brightness(1.1); }
-  button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); }
-  button:disabled { opacity:.5; cursor:default; }
-  input[type=text] { width:100%; background:#0c0e12; border:1px solid var(--line); border-radius:8px; color:var(--text); padding:10px 12px; font:inherit; margin-bottom:12px; }
-  #codeIn { width:100%; background:#0c0e12; border:1px solid var(--line); border-radius:8px; color:var(--text); padding:10px 12px; font:600 22px/1 ui-monospace,Consolas,monospace; letter-spacing:4px; text-transform:uppercase; margin-bottom:12px; }
-  .status { margin-top:16px; min-height:1.5em; color:var(--muted); }
-  .ok { color:var(--ok); } .warn { color:var(--warn); } .err { color:var(--err); }
-  .code { font:700 48px/1 ui-monospace,Consolas,monospace; letter-spacing:8px; margin:8px 0 12px; user-select:all; }
-  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  #preview { width:100%; max-width:480px; border-radius:8px; background:#000; margin-top:16px; }
-  #stage { position:relative; background:#000; border-radius:10px; overflow:hidden; }
-  #stage:fullscreen { border-radius:0; }
-  #remote { display:block; width:100%; max-height:calc(100vh - 160px); background:#000; }
-  #stage:fullscreen #remote { max-height:none; height:100%; }
-  #unmute { position:absolute; inset:auto 0 0 0; margin:auto; width:max-content; bottom:20px; }
-  .watch-wrap { max-width:none; padding:16px; }
-  .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:12px; color:var(--muted); }
-  .bar input[type=range] { width:140px; }
-  .modes { display:grid; gap:6px; margin:0 0 14px; }
-  .modes label { cursor:pointer; }
-  .count { font-weight:700; color:var(--text); }
-  .person { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:8px 0; border-top:1px solid var(--line); }
-  .person span { flex:1; min-width:160px; }
-  .note { color:var(--muted); font-size:13px; margin-top:24px; }
-</style>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="effects.css">
 </head>
 <body>
 
-<main id="home">
-  <h1>Game Share</h1>
-  <p class="sub">Share your screen with game audio. Direct from PC to PC, no account.</p>
-  <div class="cards">
-    <section class="card">
-      <h2>Share my screen</h2>
-      <div class="modes">
-        <label><input type="radio" name="mode" value="window" checked> <b>Game window</b>: game sound only (recommended)</label>
-        <label><input type="radio" name="mode" value="screen"> <b>Entire screen</b>: all PC sound</label>
-        <label><input type="radio" name="mode" value="obs"> <b>OBS</b>: video from OBS Virtual Camera, game sound only</label>
-      </div>
-      <ol>
-        <li>Set the game to <b>Borderless</b> (or Windowed Fullscreen) in its display settings. Real Fullscreen often shows up black.</li>
-        <li>Turn on Windows <b>Do Not Disturb</b>. Your friend sees what you share.</li>
-        <li>Click <b>Share</b>. <i>Game window</i>: pick the game in the <b>Window</b> tab, keep <b>Share audio</b> on. <i>Entire screen</i>: turn on <b>Also share system audio</b>. <i>OBS</i>: click <b>Start Virtual Camera</b> in OBS first, then pick the game window for its sound.</li>
-        <li>Send the code. Anyone with the code joins. <b>Remove</b> kicks someone; Stop and Share again gives a new code.</li>
-      </ol>
-      <button id="shareBtn">Share</button>
-    </section>
-    <section class="card">
-      <h2>Watch a friend</h2>
-      <input id="nameIn" type="text" maxlength="20" placeholder="Your name" autocomplete="nickname">
-      <input id="codeIn" type="text" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false">
-      <button id="watchBtn">Watch</button>
-    </section>
+<header class="nav">
+  <div class="logo"><span class="logo-mark">🎮</span> Game Share</div>
+  <span id="netPill" class="pill">Connecting…</span>
+</header>
+
+<main class="wrap">
+
+<section id="home" class="bento">
+  <div class="card hero">
+    <h1>Game Share</h1>
+    <p class="sub">Share your screen with game audio. Direct from PC to PC, no account.</p>
   </div>
-  <p id="homeStatus" class="status"></p>
-  <p class="note">Use Chrome or Edge on Windows. Anyone with the code can watch, so only send it to people you trust.</p>
+
+  <div class="card share">
+    <h2>Share my screen</h2>
+    <div class="modes">
+      <label><input type="radio" name="mode" value="window" checked> <span><b>Game window</b>: game sound only (recommended)</span></label>
+      <label><input type="radio" name="mode" value="screen"> <span><b>Entire screen</b>: all PC sound</span></label>
+      <label><input type="radio" name="mode" value="obs"> <span><b>OBS</b>: video from OBS Virtual Camera, game sound only</span></label>
+    </div>
+    <ol class="tips">
+      <li>Set the game to <b>Borderless</b> (or Windowed Fullscreen) in its display settings. Real Fullscreen often shows up black.</li>
+      <li>Turn on Windows <b>Do Not Disturb</b>. Your friend sees what you share.</li>
+      <li>Click <b>Start sharing</b>. <i>Game window</i>: pick the game in the <b>Window</b> tab, keep <b>Share audio</b> on. <i>Entire screen</i>: turn on <b>Also share system audio</b>. <i>OBS</i>: click <b>Start Virtual Camera</b> in OBS first, then pick the game window for its sound.</li>
+      <li>Send the code. Anyone with the code joins. <b>Remove</b> kicks someone.</li>
+    </ol>
+    <div class="codebox">
+      <div>
+        <div class="label">Your fixed code</div>
+        <div id="myCode" class="code">······</div>
+      </div>
+      <button id="newCodeBtn" class="ghost" type="button">Change code</button>
+    </div>
+    <button id="shareBtn" type="button">Start sharing</button>
+  </div>
+
+  <div class="card watch">
+    <h2>Watch a friend</h2>
+    <input id="nameIn" type="text" maxlength="20" placeholder="Your name" autocomplete="nickname">
+    <input id="codeIn" class="mono-in" type="text" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false">
+    <button id="watchBtn" type="button">Watch</button>
+  </div>
+
+  <div class="foot">
+    <p id="homeStatus" class="status"></p>
+    <p class="note">Use Chrome or Edge on Windows. Anyone with the code can watch, so only send it to people you trust.</p>
+  </div>
+</section>
+
+<section id="live" class="live" hidden>
+  <div class="live-main">
+
+    <div id="hostView" hidden>
+      <div class="card">
+        <div class="row between">
+          <h2>You are live</h2>
+          <span class="badge-live">● LIVE</span>
+        </div>
+        <div class="label">Your code</div>
+        <div class="code" id="codeOut">······</div>
+        <div class="row">
+          <button id="copyBtn" class="ghost" type="button">Copy code</button>
+          <button id="stopBtn" type="button">Stop sharing</button>
+          <strong id="hostCount" class="count">Watching: 0 / 10</strong>
+          <div class="toggles"><label><input type="checkbox" id="allowFx" checked> Donation effects</label> <label><input type="checkbox" id="allowSounds" checked> Laugh sounds</label></div>
+        </div>
+        <p id="audioStatus" class="status"></p>
+        <p class="note">Game not showing for your friend? In the game, change Display mode from Fullscreen to <b>Borderless</b>.</p>
+        <p id="hostStatus" class="status">Getting a code…</p>
+        <div id="people"></div>
+      </div>
+      <div id="hostStage" class="hoststage">
+        <video id="preview" autoplay muted playsinline></video>
+        <div id="hostFx" class="fx"></div>
+      </div>
+    </div>
+
+    <div id="watchView" hidden>
+      <div id="stage">
+        <video id="remote" autoplay playsinline></video>
+        <button id="unmute" type="button" hidden>Click for sound</button>
+        <div id="fx" class="fx"></div>
+      </div>
+      <div class="card bar">
+        <button id="muteBtn" class="ghost" type="button">🔊 Mute</button>
+        <input id="vol" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
+        <button id="fsBtn" class="ghost" type="button">⛶ Fullscreen</button>
+        <button id="leaveBtn" class="ghost" type="button">Leave</button>
+        <span class="count" id="viewerCount"></span>
+        <span id="watchStatus"></span>
+      </div>
+
+      <div class="card donate">
+        <h2>Donate (fake money)</h2>
+        <div class="tiers">
+          <button class="tier" type="button" data-amount="100">R$ 100</button>
+          <button class="tier" type="button" data-amount="1000">R$ 1.000</button>
+          <button class="tier" type="button" data-amount="5000">R$ 5.000</button>
+          <button class="tier" type="button" data-amount="10000">R$ 10.000</button>
+          <button class="tier" type="button" data-amount="9999999">R$ 9.999.999 · GIF</button>
+          <button class="tier" type="button" data-amount="67000000">R$ 67 mi</button>
+        </div>
+        <div class="row">
+          <input id="donateAmt" type="number" min="1" placeholder="Custom amount">
+          <input id="donateMsg" type="text" maxlength="100" placeholder="Message (optional)">
+        </div>
+        <label class="gif-pick">
+          <span class="label">GIF for the 9.999.999 tier (max 1.5 MB)</span>
+          <input id="gifIn" type="file" accept="image/gif,image/webp,image/png,image/jpeg">
+        </label>
+        <div class="row">
+          <button id="donateBtn" type="button">Donate</button>
+          <small id="donateStatus" class="status"></small>
+        </div>
+      </div>
+
+      <div class="card soundboard">
+        <h2>Soundboard</h2>
+        <div class="row">
+          <button id="soundBtn" class="ghost" type="button">😂 Laugh sound</button>
+          <span id="soundCd" class="note"></span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <aside id="chatPanel" class="card chat">
+    <h2>Chat</h2>
+    <div id="chatLog"></div>
+    <form id="chatForm" autocomplete="off">
+      <button id="emojiBtn" class="ghost" type="button" aria-label="Emoji">😀</button>
+      <input id="chatIn" type="text" maxlength="200" placeholder="Say something…">
+      <button type="submit">Send</button>
+    </form>
+    <div id="emojiPicker" hidden></div>
+  </aside>
+</section>
+
 </main>
 
-<section id="hostView" class="view" hidden>
-  <h2>You are sharing</h2>
-  <div class="card">
-    <div style="color:var(--muted)">Your code</div>
-    <div class="code" id="codeOut">······</div>
-    <div class="count" id="hostCount">Watching: 0</div>
-    <div class="row">
-      <button id="copyBtn" class="ghost">Copy code</button>
-      <button id="stopBtn">Stop sharing</button>
-    </div>
-    <p id="audioStatus" class="status"></p>
-    <p class="note" style="margin-top:8px">Game not showing for your friend? In the game, change Display mode from Fullscreen to <b>Borderless</b>.</p>
-    <p id="hostStatus" class="status">Getting a code…</p>
-    <div id="people"></div>
-    <video id="preview" autoplay muted playsinline></video>
-  </div>
-</section>
-
-<section id="watchView" class="view watch-wrap" hidden>
-  <div id="stage">
-    <video id="remote" autoplay playsinline></video>
-    <button id="unmute" hidden>Click for sound</button>
-  </div>
-  <div class="bar">
-    <label class="row">Volume <input id="vol" type="range" min="0" max="1" step="0.01" value="1"></label>
-    <button id="fsBtn" class="ghost">Fullscreen</button>
-    <button id="leaveBtn" class="ghost">Leave</button>
-    <span class="count" id="viewerCount"></span>
-    <span id="watchStatus"></span>
-  </div>
-</section>
-
 <script src="vendor/peerjs-1.5.4.min.js"></script>
+<script src="effects.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -20,6 +20,14 @@ Then send your friend the 6-letter code. Anyone with the code joins automaticall
 ## Watching
 Type your name and the code, then click **Watch**. Volume slider, Fullscreen (or double-click the video), Leave.
 
+## Extras
+- **Fixed code:** each streamer keeps the same code every time (saved in the browser). "Change code" makes a new one.
+- **Chat** beside the stream, with an emoji picker. Host and viewers can talk.
+- **Fake donations (R$, not real money):** R$ 100 coin rain, R$ 1.000 hearts, R$ 5.000 shakes the stream, R$ 10.000 party, R$ 9.999.999 shows your GIF (max 1.5 MB, 4096 px), R$ 67 mi goes crazy. Custom amounts play the closest tier. One donation every 4 s per viewer; GIFs at most every 15 s and the 67 mi effect every 30 s for the whole stream.
+- **Laugh button:** plays a random laugh for everyone (streamer too), 30 s cooldown for the whole stream.
+- **Mute** button keeps your volume; unmute goes back to it.
+- The streamer can turn donation effects and laugh sounds off on the sharing screen.
+
 ## Good to know
 - Video goes directly PC to PC (WebRTC). The free PeerJS server only introduces the two PCs.
 - The microphone is never captured. Only the game window, the screen, or the OBS video is shared.
