@@ -37,6 +37,9 @@
   .watch-wrap { max-width:none; padding:16px; }
   .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:12px; color:var(--muted); }
   .bar input[type=range] { width:140px; }
+  .modes { display:grid; gap:6px; margin:0 0 14px; }
+  .modes label { cursor:pointer; }
+  .count { font-weight:700; color:var(--text); }
   .person { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:8px 0; border-top:1px solid var(--line); }
   .person span { flex:1; min-width:160px; }
   .note { color:var(--muted); font-size:13px; margin-top:24px; }
@@ -50,13 +53,16 @@
   <div class="cards">
     <section class="card">
       <h2>Share my screen</h2>
+      <div class="modes">
+        <label><input type="radio" name="mode" value="window" checked> <b>Game window</b>: game sound only (recommended)</label>
+        <label><input type="radio" name="mode" value="screen"> <b>Entire screen</b>: all PC sound</label>
+        <label><input type="radio" name="mode" value="obs"> <b>OBS</b>: video from OBS Virtual Camera, game sound only</label>
+      </div>
       <ol>
-        <li>Turn on Windows <b>Do Not Disturb</b> and close private windows. Your friend sees and hears everything on your screen.</li>
-        <li>Click <b>Share</b>.</li>
-        <li>Pick the <b>Entire screen</b> tab and your screen.</li>
-        <li>Turn on <b>Also share system audio</b> (bottom left).</li>
-        <li>Set the game to <b>Borderless</b> (or Windowed Fullscreen) in its display settings. Real Fullscreen often shows up black or not at all.</li>
-        <li>Send the code to your friend, then click <b>Accept</b> when they ask to join.</li>
+        <li>Set the game to <b>Borderless</b> (or Windowed Fullscreen) in its display settings. Real Fullscreen often shows up black.</li>
+        <li>Turn on Windows <b>Do Not Disturb</b>. Your friend sees what you share.</li>
+        <li>Click <b>Share</b>. <i>Game window</i>: pick the game in the <b>Window</b> tab, keep <b>Share audio</b> on. <i>Entire screen</i>: turn on <b>Also share system audio</b>. <i>OBS</i>: click <b>Start Virtual Camera</b> in OBS first, then pick the game window for its sound.</li>
+        <li>Send the code. Anyone with the code joins. <b>Remove</b> kicks someone; Stop and Share again gives a new code.</li>
       </ol>
       <button id="shareBtn">Share</button>
     </section>
@@ -68,7 +74,7 @@
     </section>
   </div>
   <p id="homeStatus" class="status"></p>
-  <p class="note">Use Chrome or Edge on Windows. Anyone with the code can watch, so only send it to your friend.</p>
+  <p class="note">Use Chrome or Edge on Windows. Anyone with the code can watch, so only send it to people you trust.</p>
 </main>
 
 <section id="hostView" class="view" hidden>
@@ -76,6 +82,7 @@
   <div class="card">
     <div style="color:var(--muted)">Your code</div>
     <div class="code" id="codeOut">······</div>
+    <div class="count" id="hostCount">Watching: 0</div>
     <div class="row">
       <button id="copyBtn" class="ghost">Copy code</button>
       <button id="stopBtn">Stop sharing</button>
@@ -97,6 +104,7 @@
     <label class="row">Volume <input id="vol" type="range" min="0" max="1" step="0.01" value="1"></label>
     <button id="fsBtn" class="ghost">Fullscreen</button>
     <button id="leaveBtn" class="ghost">Leave</button>
+    <span class="count" id="viewerCount"></span>
     <span id="watchStatus"></span>
   </div>
 </section>

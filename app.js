@@ -3,7 +3,6 @@
   const PREFIX = 'gameshare-v1-';
   const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I
   const MAX_VIEWERS = 10;
-  const MAX_PENDING = 3; // open join requests at once, so request spam cannot take viewer seats
   const UPLOAD_BUDGET = 16000000; // bits/s of video shared across all viewers (each viewer gets 1.5-8 Mbps)
   const PEER_OPTS = { config: { iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
@@ -52,26 +51,84 @@
   const pending = new Map(); // peerId -> { conn, name, timer }
   const blocked = new Set(); // peerIds rejected or removed this session
 
+  const VIDEO = { frameRate: { ideal: 60, max: 60 }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+  const AUDIO = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, sampleRate: 48000 };
+  let shareMode = 'window', sharing = false;
+
+  // Game window: Chrome/Edge 141+ can send only that window's sound (windowAudio: 'window').
+  function pickGameWindow(withVideo) {
+    return navigator.mediaDevices.getDisplayMedia({
+      video: withVideo ? VIDEO : true,
+      audio: AUDIO,
+      windowAudio: 'window',
+      systemAudio: 'exclude',
+      monitorTypeSurfaces: 'exclude',
+      selfBrowserSurface: 'exclude',
+      surfaceSwitching: 'include'
+    });
+  }
+
+  async function getObsCamera() {
+    const listCams = async () => (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    let cams = await listCams();
+    if (cams.length && cams.every(d => !d.label)) { // names hidden until camera permission is given once
+      let probe = null;
+      try { probe = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+      finally { if (probe) probe.getTracks().forEach(t => t.stop()); }
+      cams = await listCams();
+    }
+    // Exact OBS name only, so a real webcam (e.g. "OBSBOT") is never picked by mistake.
+    const obs = cams.find(d => /^obs virtual camera/i.test(d.label.trim()));
+    if (!obs) throw new Error('OBS Virtual Camera not found. In OBS, click "Start Virtual Camera" first.');
+    return navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: { exact: obs.deviceId }, ...VIDEO } });
+  }
+
   async function startShare() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
       return setText($('homeStatus'), 'This browser cannot share the screen. Use Chrome or Edge on Windows.', 'err');
     }
+    if (sharing) return;
+    sharing = true;
+    $('shareBtn').disabled = true;
+    shareMode = (document.querySelector('input[name=mode]:checked') || {}).value || 'window';
     let stream;
     try {
-      stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 60, max: 60 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, sampleRate: 48000 },
-        systemAudio: 'include',
-        selfBrowserSurface: 'exclude',
-        surfaceSwitching: 'include'
-      });
+      if (shareMode === 'screen') {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: VIDEO, audio: AUDIO, systemAudio: 'include', windowAudio: 'system',
+          selfBrowserSurface: 'exclude', surfaceSwitching: 'include'
+        });
+      } else if (shareMode === 'obs') {
+        const cam = await getObsCamera();
+        setText($('homeStatus'), 'OBS camera found. Now pick the GAME window so only its sound is sent.');
+        let snd = null;
+        try { snd = await pickGameWindow(false); } catch (e) { /* no sound picked: video only */ }
+        stream = new MediaStream(cam.getVideoTracks());
+        if (snd) {
+          snd.getVideoTracks().forEach(t => t.stop()); // only its sound is used
+          snd.getAudioTracks().forEach(t => stream.addTrack(t));
+        }
+      } else {
+        stream = await pickGameWindow(true);
+      }
     } catch (e) {
       return setText($('homeStatus'), e.name === 'NotAllowedError' ? 'Sharing was cancelled.' : 'Could not start sharing: ' + e.message, 'err');
+    } finally {
+      sharing = false;
+      $('shareBtn').disabled = false;
     }
     startHost(stream);
   }
 
+  const NO_AUDIO_HELP = {
+    window: 'Game sound: OFF. Update Chrome/Edge (version 141 or newer), pick the game in the Window tab, and keep "Share audio" on. Or use Entire screen.',
+    screen: 'Game sound: OFF. Click Stop, Share again, choose Entire screen and turn on "Also share system audio".',
+    obs: 'Game sound: OFF. Stop, Share again and, after OBS is found, pick the game window with "Share audio" on.'
+  };
+  const AUDIO_ON = { window: 'Game sound: ON (game only)', screen: 'Game sound: ON (all PC sound)', obs: 'Game sound: ON (game only, video from OBS)' };
+
   function startHost(stream) {
+    if (screenStream && screenStream !== stream) screenStream.getTracks().forEach(t => t.stop());
     screenStream = stream;
     const v = stream.getVideoTracks()[0];
     const a = stream.getAudioTracks()[0];
@@ -79,9 +136,10 @@
     if (a && 'contentHint' in a) a.contentHint = 'music';
     show('hostView');
     $('preview').srcObject = stream;
-    if (a) setText($('audioStatus'), 'Game audio: ON', 'ok');
-    else setText($('audioStatus'), 'Game audio: OFF. Click Stop, Share again, choose Entire screen and turn on "Also share system audio".', 'warn');
+    if (a) setText($('audioStatus'), AUDIO_ON[shareMode] || 'Game sound: ON', 'ok');
+    else setText($('audioStatus'), NO_AUDIO_HELP[shareMode] || NO_AUDIO_HELP.screen, 'warn');
     if (v) v.addEventListener('ended', stopShare);
+    if (a) a.addEventListener('ended', () => { if (screenStream === stream) setText($('audioStatus'), 'Game sound stopped. Click Stop and Share again to get sound back.', 'warn'); });
     createHostPeer(0);
   }
 
@@ -105,15 +163,14 @@
           setTimeout(() => conn.close(), 500);
           return;
         }
-        if (viewers.size >= MAX_VIEWERS || pending.size >= MAX_PENDING) {
-          conn.send({ type: viewers.size >= MAX_VIEWERS ? 'full' : 'busy' });
+        if (viewers.size >= MAX_VIEWERS) {
+          conn.send({ type: 'full' });
           setTimeout(() => conn.close(), 500);
           return;
         }
         const name = (cleanName(conn.metadata && conn.metadata.name) || 'Someone') + ' #' + id.slice(-4).toUpperCase();
-        const timer = setTimeout(() => { if (pending.get(id) && pending.get(id).conn === conn) rejectViewer(id, 'expired'); }, 60000);
-        pending.set(id, { conn, name, timer });
-        renderPeople();
+        pending.set(id, { conn, name, timer: null });
+        acceptViewer(id); // having the code is enough to join (Rafael, 2026-12-14)
         conn.on('close', () => {
           // Only clean up if this connection is still the one on record.
           const p = pending.get(id), v = viewers.get(id);
@@ -215,20 +272,15 @@
   function renderPeople() {
     const box = $('people');
     box.replaceChildren();
-    for (const [id, p] of pending) {
-      box.appendChild(personRow(p.name, 'wants to watch', [
-        ['Accept', '', () => acceptViewer(id)],
-        ['Reject', 'ghost', () => rejectViewer(id, 'rejected')]
-      ]));
-    }
     for (const [id, v] of viewers) {
       box.appendChild(personRow(v.name, 'is watching', [['Remove', 'ghost', () => rejectViewer(id, 'kicked')]]));
     }
     const n = viewers.size;
-    if (pending.size) setText($('hostStatus'), 'Someone wants to watch. Only accept people you know.', 'warn');
-    else if (n) setText($('hostStatus'), n + (n === 1 ? ' friend watching' : ' friends watching') + ' (max ' + MAX_VIEWERS + ')', 'ok');
+    $('hostCount').textContent = 'Watching: ' + n + ' / ' + MAX_VIEWERS;
+    for (const v of viewers.values()) { try { v.conn.send({ type: 'count', n }); } catch (e) { /* closing */ } }
+    if (n) setText($('hostStatus'), n + (n === 1 ? ' friend watching' : ' friends watching') + ' (max ' + MAX_VIEWERS + ')', 'ok');
     else setText($('hostStatus'), 'Waiting for your friend to enter the code…');
-    document.title = pending.size ? '(' + pending.size + ') Join request · Game Share' : 'Game Share';
+    document.title = n ? '(' + n + ' watching) Game Share' : 'Game Share';
   }
 
   function stopShare() {
@@ -239,6 +291,7 @@
     $('preview').srcObject = null;
     $('codeOut').textContent = '······';
     $('people').replaceChildren();
+    $('hostCount').textContent = 'Watching: 0';
     document.title = 'Game Share';
     show('home');
     setText($('homeStatus'), 'Stopped sharing.');
@@ -265,15 +318,16 @@
       conn.on('open', () => {
         if (viewPeer !== peer) return;
         clearTimeout(watchTimer);
-        setText($('homeStatus'), 'Waiting for your friend to accept…');
-        watchTimer = setTimeout(() => watchFail('Your friend did not accept in time.'), 120000);
+        setText($('homeStatus'), 'Connected. Starting video…');
+        watchTimer = setTimeout(() => watchFail('Video did not start. Ask your friend to check the share, then try again.'), 30000);
       });
       conn.on('data', msg => {
         if (viewPeer !== peer || !msg || typeof msg !== 'object') return;
-        if (msg.type === 'accepted') setText($('homeStatus'), 'Accepted. Starting video…', 'ok');
-        else if (msg.type === 'rejected') watchFail('Your friend declined.');
-        else if (msg.type === 'expired') watchFail('Your friend did not accept in time.');
-        else if (msg.type === 'busy') watchFail('Your friend has several join requests open. Try again in a minute.');
+        if (msg.type === 'count') {
+          const n = Number(msg.n);
+          if (Number.isInteger(n) && n >= 0 && n <= MAX_VIEWERS) $('viewerCount').textContent = 'Watching: ' + n;
+        }
+        else if (msg.type === 'rejected') watchFail('You were removed from this share.');
         else if (msg.type === 'full') watchFail('This share already has ' + MAX_VIEWERS + ' viewers.');
         else if (msg.type === 'kicked') watchEnded('Your friend removed you.');
       });
@@ -351,6 +405,7 @@
     const vid = $('remote');
     vid.pause(); vid.srcObject = null;
     $('unmute').hidden = true;
+    $('viewerCount').textContent = '';
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (!quiet) { show('home'); setText($('homeStatus'), ''); }
   }

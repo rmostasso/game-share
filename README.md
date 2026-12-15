@@ -5,20 +5,27 @@ Share your screen **with game audio** with a friend. One web page, no install, n
 **Open it:** https://rmostasso.github.io/game-share/ (Chrome or Edge on Windows)
 
 ## Sharing
-1. Turn on Windows **Do Not Disturb** and close private windows (chats, email, password manager). With Entire screen, your friend sees every window and pop-up and hears every sound on your PC.
-2. Click **Share**.
-3. Pick the **Entire screen** tab and your screen.
-4. Turn on **Also share system audio** (bottom left of the picker). Without it there is no game audio.
-5. Set the game to **Borderless** (or Windowed Fullscreen) in its display settings. Real Fullscreen often shows up black or not at all. No such option? Right-click the game .exe, Properties, Compatibility, and untick *Disable fullscreen optimizations*.
-6. Send your friend the 6-letter code.
-7. When your friend asks to join, click **Accept**. Up to 10 viewers. More viewers = more upload and CPU on your PC; quality per viewer drops automatically (above 4 viewers: 30 fps and lower resolution, to protect your game). Use **Remove** to kick someone.
+Pick one of three modes on the page, then click **Share**.
+
+- **Game window** (recommended): game sound only. Needs Chrome or Edge 141+. In the picker, choose the game in the **Window** tab and keep **Share audio** on.
+- **Entire screen**: all PC sound. In the picker, choose your screen and turn on **Also share system audio** (bottom left).
+- **OBS**: in OBS, click **Start Virtual Camera** first. The page uses the OBS Virtual Camera as the video and asks you to pick the game window for its sound only. The browser asks for camera permission once, so it can find OBS.
+
+Before you start:
+- Set the game to **Borderless** (or Windowed Fullscreen) in its display settings. Real Fullscreen often shows up black or not at all. No such option? Right-click the game .exe, Properties, Compatibility, and untick *Disable fullscreen optimizations*.
+- Turn on Windows **Do Not Disturb** and close private windows (chats, email, password manager).
+
+Then send your friend the 6-letter code. Anyone with the code joins automatically, up to 10 viewers. Use **Remove** to kick someone out (they could rejoin with the same code; to lock everyone out, click Stop and Share again for a new code). Both sides see a **Watching: N** count.
 
 ## Watching
-Type the code, click **Watch**. Type your name so your friend knows it's you, then wait for them to accept. Volume slider, Fullscreen (or double-click the video), Leave.
+Type your name and the code, then click **Watch**. Volume slider, Fullscreen (or double-click the video), Leave.
 
 ## Good to know
 - Video goes directly PC to PC (WebRTC). The free PeerJS server only introduces the two PCs.
-- "Entire screen" audio captures all sound on the sharing PC. If you are also in a voice call, the sharer should use headphones or the viewer hears themself.
+- The microphone is never captured. Only the game window, the screen, or the OBS video is shared.
+- "Entire screen" with system audio captures all sound on the sharing PC. If you are also in a voice call, the sharer should use headphones or the viewer hears themself.
+- Game window mode needs the game to be the window you pick; if the game is in fullscreen, use Borderless.
+- More viewers means more upload and CPU on the sharer's PC. Above 4 viewers the quality drops automatically (30 fps and lower resolution) to protect the game.
 - Some strict networks block direct connections; the page says so. Try a phone hotspot.
 - Anyone with the code can watch, so only send it to the people you want.
 - Each viewer can see the sharer's public IP address (and vice versa), as with any direct call app. Only share codes with people you trust.
