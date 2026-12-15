@@ -136,7 +136,20 @@
     'OBS camera found. Now pick the GAME window so only its sound is sent.': 'Câmera do OBS encontrada. Agora escolha a janela do JOGO para enviar só o som dele.',
     'Sharing was cancelled.': 'Compartilhamento cancelado.',
     'OBS Virtual Camera not found. In OBS, click "Start Virtual Camera" first.': 'Câmera Virtual do OBS não encontrada. No OBS, clique em "Iniciar câmera virtual" primeiro.',
-    'Make a new code? Friends will need the new one; the old one stops working.': 'Gerar um código novo? Seus amigos vão precisar do novo; o antigo para de funcionar.'
+    'Make a new code? Friends will need the new one; the old one stops working.': 'Gerar um código novo? Seus amigos vão precisar do novo; o antigo para de funcionar.',
+    'Random code': 'Código aleatório',
+    'Type your own code': 'Digite seu próprio código',
+    'Use this code': 'Usar este código',
+    '4-20 letters, numbers or dashes. Anyone who guesses the code can watch, so longer is safer.': '4 a 20 letras, números ou traços. Quem adivinhar o código pode assistir, então quanto maior, mais seguro.',
+    'Codes use 4-20 letters, numbers or dashes.': 'O código usa de 4 a 20 letras, números ou traços.',
+    'That code looks taken. If someone else uses it, click Stop and pick another code.': 'Esse código parece estar em uso. Se outra pessoa estiver usando, clique em Parar e escolha outro.',
+    'That code is taken. Click Stop and pick another code.': 'Esse código está em uso. Clique em Parar e escolha outro.',
+    'Removed. If they keep coming back: Stop, then pick another code.': 'Removido. Se a pessoa continuar voltando: pare e escolha outro código.',
+    'Favorites': 'Favoritos',
+    '☆ Favorite': '☆ Favoritar',
+    '⭐ Favorited': '⭐ Favoritado',
+    'Remove favorite': 'Remover favorito',
+    'Favorites are full (20). Remove one first.': 'Favoritos cheios (20). Remova um antes.'
   };
 
   // ---------- patterns (regex -> function(match) returning PT-BR) ----------
@@ -147,6 +160,7 @@
     [/^\((\d+) watching\) MapperTV$/, function (m) { return '(' + m[1] + ' assistindo) MapperTV'; }],
     [/^(\d+) friend watching$/, function (m) { return m[1] + ' amigo assistindo'; }],
     [/^(\d+) friends watching$/, function (m) { return m[1] + ' amigos assistindo'; }],
+    [/^Easy to guess: ([A-Z0-9-]+)\. Add numbers or make it longer to keep strangers out\.$/, function (m) { return 'Fácil de adivinhar: ' + m[1] + '. Coloque números ou aumente o código para evitar estranhos.'; }],
     [/^New code ready: ([\s\S]+)$/, function (m) { return 'Novo código pronto: ' + m[1]; }],
     [/^Your code is still being released from last time… retrying \((\d+)\/(\d+)\)$/, function (m) {
       return 'Seu código ainda está sendo liberado da última vez… tentando de novo (' + m[1] + '/' + m[2] + ')';
@@ -196,7 +210,7 @@
   var I18N = { lang: lang, t: t, apply: apply, set: set };
   window.I18N = I18N;
 
-  var EXCLUDE = '.fx-who, .fx-banner-l2, .fx-p, .chat-name, .chat-text, .person span, #codeOut, #myCode, #langSel, script, style, textarea';
+  var EXCLUDE = '.fav-join, .fx-who, .fx-banner-l2, .fx-p, .chat-name, .chat-text, .person span, #codeOut, #myCode, #langSel, script, style, textarea';
   var ATTRS = ['placeholder', 'title', 'aria-label'];
   var textMap = new WeakMap(); // text node -> { orig, out }
   var attrMap = new WeakMap(); // element -> { attr: { orig, out } }

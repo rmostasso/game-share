@@ -7,7 +7,12 @@
 
   const PREFIX = 'gameshare-v1-';
   const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I
-  const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
+  // Codes: 4-20 of A-Z, 0-9, single dashes between (fits PeerJS id rules). Random codes are 6 letters/digits.
+  const CODE_RE = /^(?=.{4,20}$)[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
+  const normCode = s => String(s || '').toUpperCase().trim().replace(/[\s_]+/g, '-').replace(/[^A-Z0-9-]/g, '')
+    .replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 20).replace(/-$/, '');
+  const FAV_MAX = 20;
+  const NO_NAME = 'SELECT A NAME';
   const MAX_VIEWERS = 10;
   const UPLOAD_BUDGET = 16000000; // bits/s of video shared across all viewers
   const SOUNDS = ['sounds/cat-laugh.mp3', 'sounds/frog-laugh.mp3'];
@@ -331,6 +336,19 @@
     $('myCode').textContent = myCode;
     setText($('homeStatus'), 'New code ready: ' + myCode, 'ok');
   };
+  function useCustomCode() {
+    if (hostPeer) return;
+    const c = normCode($('customCodeIn').value);
+    if (!CODE_RE.test(c)) return setText($('homeStatus'), 'Codes use 4-20 letters, numbers or dashes.', 'err');
+    myCode = c;
+    store.set('gs-code', myCode);
+    $('myCode').textContent = myCode;
+    $('customCodeIn').value = '';
+    const weak = c.length < 8 || /^[A-Z-]+$/.test(c);
+    setText($('homeStatus'), weak ? 'Easy to guess: ' + myCode + '. Add numbers or make it longer to keep strangers out.' : 'New code ready: ' + myCode, weak ? 'warn' : 'ok');
+  }
+  $('setCodeBtn').onclick = useCustomCode;
+  $('customCodeIn').addEventListener('keydown', e => { if (e.key === 'Enter') useCustomCode(); });
 
   // ---------------- Host (the one sharing) ----------------
   let hostPeer = null, screenStream = null, shareMode = 'window', sharing = false, soundUntil = 0;
@@ -476,10 +494,12 @@
       if (err.type === 'unavailable-id' && !opened) {
         peer.destroy();
         if (tries < 20) {
-          setText($('hostStatus'), 'Your code is still being released from last time… retrying (' + (tries + 1) + '/20)', 'warn');
+          setText($('hostStatus'), tries < 3
+            ? 'Your code is still being released from last time… retrying (' + (tries + 1) + '/20)'
+            : 'That code looks taken. If someone else uses it, click Stop and pick another code.', 'warn');
           setTimeout(() => { if (hostPeer === peer) createHostPeer(tries + 1); }, 3000);
         } else {
-          setText($('hostStatus'), 'Your code is busy (is another tab sharing?). Click Stop, then "Change code".', 'err');
+          setText($('hostStatus'), 'That code is taken. Click Stop and pick another code.', 'err');
         }
         return;
       }
@@ -617,7 +637,7 @@
     send(v.conn, { type: 'kicked' });
     blocked.add(id);
     dropViewer(id, 500);
-    setTimeout(() => setText($('hostStatus'), 'Removed. If they keep coming back: Stop, then "Change code".', 'warn'), 600);
+    setTimeout(() => setText($('hostStatus'), 'Removed. If they keep coming back: Stop, then pick another code.', 'warn'), 600);
   }
 
   function dropViewer(id, delay) {
@@ -737,14 +757,61 @@
   let viewPeer = null, viewConn = null, watchTimer = null, gotStream = false, cdTimer = null, lastDonateSent = 0;
 
   $('nameIn').value = cleanName(store.get('gs-name') || '');
-  $('codeIn').value = (store.get('gs-last') || '').replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  $('codeIn').value = normCode(store.get('gs-last'));
 
-  function startWatch() {
-    const code = $('codeIn').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 6) return setText($('homeStatus'), 'The code has 6 characters.', 'err');
-    const name = cleanName($('nameIn').value);
-    store.set('gs-name', name);
+  // ---- Favorites: codes saved on this browser, one click to join with the last name used
+  function loadFavs() {
+    let a = [];
+    try { a = JSON.parse(store.get('gs-favs') || '[]'); } catch (e) { a = []; }
+    if (!Array.isArray(a)) a = [];
+    return [...new Set(a.map(normCode).filter(c => CODE_RE.test(c)))].slice(0, FAV_MAX);
+  }
+  function saveFavs(a) { store.set('gs-favs', JSON.stringify(a.slice(0, FAV_MAX))); renderFavs(); }
+  function isFav(code) { return loadFavs().includes(code); }
+  function renderFavs() {
+    const favs = loadFavs(), list = $('favList');
+    list.replaceChildren();
+    for (const code of favs) {
+      const wrap = document.createElement('span');
+      wrap.className = 'fav';
+      const join = document.createElement('button');
+      join.type = 'button'; join.className = 'ghost fav-join'; join.textContent = '⭐ ' + code;
+      join.onclick = () => startWatch({ code, name: cleanName(store.get('gs-name') || '') || NO_NAME });
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'ghost fav-del'; del.textContent = '✕';
+      del.title = 'Remove favorite'; del.setAttribute('aria-label', 'Remove favorite');
+      del.onclick = () => saveFavs(loadFavs().filter(c => c !== code));
+      wrap.append(join, del);
+      list.appendChild(wrap);
+    }
+    $('favBox').hidden = !favs.length;
+    updateFavBtn();
+  }
+  let watchCode = '';
+  function updateFavBtn() { $('favBtn').textContent = watchCode && isFav(watchCode) ? '⭐ Favorited' : '☆ Favorite'; }
+  $('favBtn').onclick = () => {
+    if (!watchCode) return;
+    const favs = loadFavs();
+    if (favs.includes(watchCode)) saveFavs(favs.filter(c => c !== watchCode));
+    else if (favs.length >= FAV_MAX) setText($('watchStatus'), 'Favorites are full (20). Remove one first.', 'warn');
+    else saveFavs([watchCode, ...favs]);
+  };
+  renderFavs();
+
+  function startWatch(fav) {
+    const code = normCode(fav && fav.code ? fav.code : $('codeIn').value);
+    if (!CODE_RE.test(code)) return setText($('homeStatus'), 'Codes use 4-20 letters, numbers or dashes.', 'err');
+    let name;
+    if (fav && fav.code) {
+      name = fav.name; // last name used, or SELECT A NAME; typed fields stay as they are
+    } else {
+      name = cleanName($('nameIn').value);
+      if (name) store.set('gs-name', name);
+      $('codeIn').value = code;
+    }
     store.set('gs-last', code);
+    watchCode = code;
+    updateFavBtn();
     leaveWatch(true);
     $('chatLog').replaceChildren();
     hostImg = {};
@@ -986,7 +1053,7 @@
     catch (e) { $('copyBtn').textContent = 'Select and copy'; }
     setTimeout(() => { $('copyBtn').textContent = 'Copy code'; }, 1500);
   };
-  $('watchBtn').onclick = startWatch;
+  $('watchBtn').onclick = () => startWatch();
   $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') startWatch(); });
   $('leaveBtn').onclick = () => leaveWatch(false);
   $('unmute').onclick = () => { const v = $('remote'); v.muted = false; v.play().catch(() => {}); $('unmute').hidden = true; updateMuteBtn(); };

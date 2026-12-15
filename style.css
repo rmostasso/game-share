@@ -149,6 +149,14 @@ body.theatre #stage:fullscreen { max-height:none; }
 #emojiPicker button:hover { background:var(--well); }
 
 #hostQuality, #viewerQuality { height:40px; border-radius:12px; padding:0 10px; background:var(--well, #1F1F28); color:inherit; border:1px solid var(--stroke, #2C2C38); font:inherit; cursor:pointer; }
+.custom-code { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+.custom-code input { flex:1; min-width:180px; font-size:18px !important; letter-spacing:2px; }
+.favs { margin-top:14px; }
+.fav-list { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+.fav { display:inline-flex; align-items:stretch; border-radius:12px; overflow:hidden; border:1px solid var(--stroke, #2C2C38); }
+.fav button { border-radius:0; margin:0; }
+.fav .fav-join { font-family:var(--mono); letter-spacing:1px; }
+.fav .fav-del { padding:0 10px; opacity:.7; }
 .toggles { display:flex; gap:14px; flex-wrap:wrap; margin:6px 0; font-size:14px; }
 .toggles label { display:inline-flex; gap:6px; align-items:center; cursor:pointer; }
 

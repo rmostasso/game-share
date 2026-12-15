@@ -30,6 +30,8 @@ Type your name and the code, then click **Watch**. Volume slider, Fullscreen (or
 
 - **Read-aloud:** donations are read out loud for everyone (streamer can turn it off; muted viewers hear nothing).
 - **Theatre mode** hides everything except the stream and chat; **Hide chat** gives the stream the full width.
+- **Your own code:** type any code (4-20 letters, numbers or dashes) and click "Use this code". Short or obvious codes are easy to guess.
+- **Favorites:** while watching, click ☆ Favorite. Next time, click the code on the home screen to join with the last name you used (or "SELECT A NAME").
 - **Quality:** each viewer picks Auto, 1080p60, 720p60, 720p30 or 480p30 next to the volume; the streamer can set a max for everyone.
 - **Dark mode** by default (sun/moon button), and **EN / PT-BR** language switch at the top.
 

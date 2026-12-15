@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src https://0.peerjs.com wss://0.peerjs.com; media-src 'self' blob: mediastream:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>MapperTV</title>
-<link rel="stylesheet" href="style.css?v=10">
-<link rel="stylesheet" href="effects.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="effects.css?v=11">
 </head>
 <body>
 
@@ -54,16 +54,25 @@
         <div class="label">Your fixed code</div>
         <div id="myCode" class="code">······</div>
       </div>
-      <button id="newCodeBtn" class="ghost" type="button">Change code</button>
+      <button id="newCodeBtn" class="ghost" type="button">Random code</button>
     </div>
+    <div class="custom-code">
+      <input id="customCodeIn" class="mono-in" type="text" maxlength="20" placeholder="Type your own code" autocomplete="off" spellcheck="false">
+      <button id="setCodeBtn" class="ghost" type="button">Use this code</button>
+    </div>
+    <p class="note">4-20 letters, numbers or dashes. Anyone who guesses the code can watch, so longer is safer.</p>
     <button id="shareBtn" type="button">Start sharing</button>
   </div>
 
   <div class="card watch">
     <h2>Watch a friend</h2>
     <input id="nameIn" type="text" maxlength="20" placeholder="Your name" autocomplete="nickname">
-    <input id="codeIn" class="mono-in" type="text" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false">
+    <input id="codeIn" class="mono-in" type="text" maxlength="20" placeholder="CODE" autocomplete="off" spellcheck="false">
     <button id="watchBtn" type="button">Watch</button>
+    <div id="favBox" class="favs" hidden>
+      <div class="label">Favorites</div>
+      <div id="favList" class="fav-list"></div>
+    </div>
   </div>
 
   <div class="foot">
@@ -117,6 +126,7 @@
       <input id="vol" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
       <select id="viewerQuality" aria-label="Quality" title="Quality"><option value="auto">Auto</option><option value="1080p60">1080p60</option><option value="720p60">720p60</option><option value="720p30">720p30</option><option value="480p30">480p30</option></select>
       <button id="fsBtn" class="ghost" type="button">⛶ Fullscreen</button>
+      <button id="favBtn" class="ghost" type="button">☆ Favorite</button>
       <button id="theatreBtn" class="ghost" type="button">Theatre</button>
       <button id="chatToggleBtn" class="ghost" type="button">Hide chat</button>
       <button id="leaveBtn" class="ghost" type="button">Leave</button>
@@ -176,10 +186,10 @@
 
 <div id="intro" hidden></div>
 
-<script src="vendor/peerjs-1.5.4.min.js?v=10"></script>
-<script src="effects.js?v=10"></script>
-<script src="intro.js?v=10"></script>
-<script src="i18n.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="vendor/peerjs-1.5.4.min.js?v=11"></script>
+<script src="effects.js?v=11"></script>
+<script src="intro.js?v=11"></script>
+<script src="i18n.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
