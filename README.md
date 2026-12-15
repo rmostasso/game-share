@@ -45,3 +45,11 @@ Type your name and the code, then click **Watch**. Volume slider, Fullscreen (or
 - Anyone with the code can watch, so only send it to the people you want.
 - Each viewer can see the sharer's public IP address (and vice versa), as with any direct call app. Only share codes with people you trust.
 - The connection library (PeerJS 1.5.4) is bundled in vendor/, checked against npm's published hash; nothing else is loaded from other sites.
+
+## Privacy and safety
+
+- Stream, chat and GIFs go directly between the PCs. The streamer and each viewer can see each other's IP address, and everyone sees the names typed.
+- Codes are matched through the free PeerJS server (0.peerjs.com), which also sees viewers' typed names; Google's STUN servers help find the connection. Both see your IP. In Chrome and Edge, donation read-aloud may use Microsoft or Google online voices.
+- Donations are fake: no real money is ever sent or charged.
+- For adults and trusted friends. Only share or upload content you have the right to use.
+- Problems or takedown requests: open an issue on this repository.

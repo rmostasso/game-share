@@ -149,7 +149,16 @@
     '☆ Favorite': '☆ Favoritar',
     '⭐ Favorited': '⭐ Favoritado',
     'Remove favorite': 'Remover favorito',
-    'Favorites are full (20). Remove one first.': 'Favoritos cheios (20). Remova um antes.'
+    'Favorites are full (20). Remove one first.': 'Favoritos cheios (20). Remova um antes.',
+    // privacy and safety notice
+    "Privacy and safety": "Privacidade e segurança",
+    "Your stream, chat and GIFs go straight between your PCs, not through us. To connect, the streamer and each viewer can see each other's internet address (IP), and everyone sees the names typed.": "A transmissão, o chat e os GIFs vão direto entre os PCs, sem passar por nós. Para conectar, quem transmite e cada espectador podem ver o endereço de internet (IP) um do outro, e todos veem os nomes digitados.",
+    "Codes are matched through the free PeerJS server (0.peerjs.com), which also sees the name you typed, and Google's STUN servers help find your connection, so both see your IP. In Chrome and Edge, donation read-aloud may send the name and message to Microsoft or Google to be spoken.": "Os códigos são conectados pelo servidor gratuito do PeerJS (0.peerjs.com), que também vê o nome que você digitou, e servidores STUN do Google ajudam a achar sua conexão, então ambos veem seu IP. No Chrome e no Edge, a leitura em voz alta das doações pode enviar o nome e a mensagem para a Microsoft ou o Google.",
+    "Donations are fake. No real money is ever sent or charged.": "As doações são de mentira. Nenhum dinheiro de verdade é enviado ou cobrado.",
+    "For adults and friends you trust. The streamer can remove viewers and switch off effects, sounds and read-aloud. Viewers can turn off read-aloud too.": "Para adultos e amigos de confiança. Quem transmite pode remover espectadores e desligar efeitos, sons e leitura em voz alta. Espectadores também podem desligar a leitura em voz alta.",
+    "Only share or upload content you have the right to use.": "Só compartilhe ou envie conteúdo que você tem direito de usar.",
+    "Problem or takedown request?": "Problema ou pedido de remoção?",
+    "Open an issue on GitHub": "Abra uma issue no GitHub"
   };
 
   // ---------- patterns (regex -> function(match) returning PT-BR) ----------

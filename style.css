@@ -175,3 +175,10 @@ body.theatre #stage:fullscreen { max-height:none; }
   .code { font-size:36px; letter-spacing:6px; }
   .ctrls .code { font-size:18px; letter-spacing:3px; }
 }
+
+/* privacy & safety notice */
+.notice { margin:40px auto 24px; max-width:900px; padding:16px 20px; border:1px solid var(--stroke); border-radius:14px; color:var(--muted); font-size:12.5px; line-height:1.5; }
+.notice-title { margin:0 0 6px; font-weight:700; font-size:13px; }
+.notice ul { margin:0; padding-left:18px; }
+.notice a { color:inherit; text-decoration:underline; }
+body.theatre .notice { display:none; }
