@@ -12,13 +12,21 @@
   const UPLOAD_BUDGET = 16000000; // bits/s of video shared across all viewers
   const SOUNDS = ['sounds/cat-laugh.mp3', 'sounds/frog-laugh.mp3'];
   const SOUND_COOLDOWN = 30000;
-  const GIF_MAX = 1.5 * 1024 * 1024;
+  const GIF_MAX = 5 * 1024 * 1024;
   const GIF_PART = 11000; // raw bytes per chunk; base64 JSON stays under PeerJS' 16300-byte JSON limit
   const GIF_PARTS_MAX = Math.ceil(GIF_MAX / GIF_PART);
   const IMG_SIDE_MAX = 4096, IMG_PIXELS_MAX = 16e6;
   const GIF_GAP = 15000, MEGA_GAP = 30000; // stream-wide, so effects can't run back to back
   const MSG_WINDOW = 5000, MSG_MAX = 300;  // per viewer; above this the viewer is removed
   const TTS_GAP = 8000, TTS_MSG_MAX = 80;
+  // Quality levels: height, frames per second, video bitrate.
+  const QUALITY = {
+    '1080p60': { h: 1080, fps: 60, br: 8000000, rank: 4 },
+    '720p60': { h: 720, fps: 60, br: 5000000, rank: 3 },
+    '720p30': { h: 720, fps: 30, br: 3000000, rank: 2 },
+    '480p30': { h: 480, fps: 30, br: 1500000, rank: 1 }
+  };
+  const validQ = q => (q === 'auto' || Object.prototype.hasOwnProperty.call(QUALITY, q)) ? q : 'auto';
   const EFFECTS = ['coins', 'hearts', 'shake', 'party', 'gif', 'mega'];
   const CHAT_GAP = 700, DONATE_GAP = 4000;
   const PEER_OPTS = { config: { iceServers: [
@@ -111,10 +119,12 @@
   }
   function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s); }
   function unb64(s) { const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
-  function sendImage(conn, bytes, id) {
-    const n = Math.ceil(bytes.length / GIF_PART);
-    for (let i = 0; i < n; i++) send(conn, { type: 'gifpart', id, i, n, d: b64(bytes.subarray(i * GIF_PART, (i + 1) * GIF_PART)) });
+  function imageParts(bytes, id) {
+    const n = Math.ceil(bytes.length / GIF_PART), out = [];
+    for (let i = 0; i < n; i++) out.push({ type: 'gifpart', id, i, n, d: b64(bytes.subarray(i * GIF_PART, (i + 1) * GIF_PART)) });
+    return out;
   }
+  function sendImage(conn, bytes, id) { for (const m of imageParts(bytes, id)) send(conn, m); }
   // Collects one image at a time from chunks; returns the finished bytes or null. Bounded in size and count.
   function takePart(state, msg) {
     const { id, i, n, d } = msg;
@@ -159,6 +169,15 @@
   let theme = store.get('gs-theme') === 'light' ? 'light' : 'dark'; // dark by default
   applyTheme(theme);
   $('themeBtn').onclick = () => { theme = theme === 'light' ? 'dark' : 'light'; store.set('gs-theme', theme); applyTheme(theme); };
+
+  $('hostQuality').value = validQ(store.get('gs-hq'));
+  $('hostQuality').onchange = e => { store.set('gs-hq', validQ(e.target.value)); retuneAll(); };
+  $('viewerQuality').value = validQ(store.get('gs-vq'));
+  $('viewerQuality').onchange = e => {
+    const q = validQ(e.target.value);
+    store.set('gs-vq', q);
+    if (viewConn && viewConn.open) send(viewConn, { type: 'quality', q });
+  };
 
   function syncViewButtons() {
     const th = document.body.classList.contains('theatre'), nc = document.body.classList.contains('nochat');
@@ -209,7 +228,13 @@
   function viewerVolume() { const v = $('remote'); return v.muted ? 0 : v.volume; }
   function cancelIntro() { if (window.MTVIntro && window.MTVIntro.cancel) window.MTVIntro.cancel(); }
   function playIntro(volume) {
-    if (window.MTVIntro) window.MTVIntro.play($('intro'), { volume }).catch(() => {});
+    const el = $('intro');
+    const hide = () => { if (el) { el.hidden = true; el.replaceChildren(); } };
+    if (!el || !window.MTVIntro) return hide();
+    let p;
+    try { p = window.MTVIntro.play(el, { volume }); } catch (e) { return hide(); }
+    Promise.resolve(p).catch(hide);
+    setTimeout(() => { if (!el.hidden) { cancelIntro(); hide(); } }, 5000); // never leave a black cover
   }
 
   // ---------------- Chat (shared by host and viewers) ----------------
@@ -463,25 +488,40 @@
     });
   }
 
-  function addViewer(id, conn, name) {
+  let lastRecallAny = 0;
+  function closeOldCall(v) {
+    clearTimeout(v.oldTimer);
+    const old = v.oldCall;
+    v.oldCall = null;
+    try { if (old) old.close(); } catch (e) { /* ignore */ }
+  }
+  function callViewer(id) {
+    const v = viewers.get(id);
+    if (!v || !hostPeer) return;
     const call = hostPeer.call(id, screenStream, { sdpTransform: stereoSdp });
-    viewers.set(id, { call, conn, name, lastChat: 0, lastDonate: 0, img: {}, msgs: [] });
+    v.call = call;
+    const pc = call.peerConnection;
+    let lostTimer = null;
+    const mine = () => viewers.get(id) === v && v.call === call; // ignore events from a replaced call
+    if (pc) pc.addEventListener('connectionstatechange', () => {
+      if (!mine()) return;
+      const st = pc.connectionState;
+      clearTimeout(lostTimer);
+      if (st === 'connected') { retuneAll(); if (v.oldCall) setTimeout(() => closeOldCall(v), 1500); }
+      else if (st === 'disconnected') lostTimer = setTimeout(() => { if (mine()) dropViewer(id); }, 10000);
+      else if (st === 'failed' || st === 'closed') dropViewer(id);
+    });
+    call.on('close', () => { if (mine()) dropViewer(id); });
+    call.on('error', () => { if (mine()) dropViewer(id); });
+  }
+  function addViewer(id, conn, name) {
+    viewers.set(id, { call: null, conn, name, lastChat: 0, lastDonate: 0, img: {}, msgs: [] });
+    callViewer(id);
     renderPeople();
     addChatLine('', '👋 ' + name + ' joined', true);
     broadcast({ type: 'sys', text: '👋 ' + name + ' joined' }, id);
     const left = soundUntil - Date.now();
     if (left > 0) send(conn, { type: 'cooldown', ms: left });
-    const pc = call.peerConnection;
-    let lostTimer = null;
-    if (pc) pc.addEventListener('connectionstatechange', () => {
-      const st = pc.connectionState;
-      clearTimeout(lostTimer);
-      if (st === 'connected') retuneAll();
-      else if (st === 'disconnected') lostTimer = setTimeout(() => dropViewer(id), 10000);
-      else if (st === 'failed' || st === 'closed') dropViewer(id);
-    });
-    call.on('close', () => dropViewer(id));
-    call.on('error', () => dropViewer(id));
   }
 
   function broadcast(msg, exceptId) {
@@ -497,12 +537,34 @@
     const v = viewers.get(id);
     if (!v || v.conn !== conn) return;
     const now = Date.now();
+    if (msg && msg.type === 'gifpart') {
+      v.imgBytes = (now - (v.imgSince || 0) > GIF_GAP) ? 0 : (v.imgBytes || 0);
+      if (!v.imgBytes) v.imgSince = now;
+      v.imgParts = v.imgBytes ? (v.imgParts || 0) + 1 : 1;
+      v.imgBytes += Math.max(512, typeof msg.d === 'string' ? msg.d.length : 0);
+      // ~2 full images per 15 s, counted by size and by number of chunks
+      if (v.imgBytes > GIF_MAX * 2 * 1.4 || v.imgParts > GIF_PARTS_MAX * 2 + 10) { kickViewer(id); return; }
+      takePart(v.img, msg);
+      return;
+    }
     v.msgs.push(now);
     while (v.msgs.length && now - v.msgs[0] > MSG_WINDOW) v.msgs.shift();
     if (v.msgs.length > MSG_MAX) { kickViewer(id); return; } // flooding
     if (!msg || typeof msg !== 'object') return;
-    if (msg.type === 'gifpart') {
-      takePart(v.img, msg);
+    if (msg.type === 'quality') {
+      const q = validQ(msg.q);
+      if (q === v.q || now - (v.lastQ || 0) < 2000) return;
+      v.lastQ = now;
+      v.q = q;
+      const pc = v.call && v.call.peerConnection;
+      if (pc && pc.connectionState === 'connected') tuneSenders(pc, v);
+    } else if (msg.type === 'recall') {
+      if (now - (v.lastRecall || 0) < 15000 || now - lastRecallAny < 3000 || !screenStream || v.oldCall) return;
+      v.lastRecall = now;
+      lastRecallAny = now;
+      v.oldCall = v.call;
+      callViewer(id); // new video first; the viewer switches to it, then the old one is closed
+      v.oldTimer = setTimeout(() => closeOldCall(v), 8000);
     } else if (msg.type === 'chat') {
       if (now - v.lastChat < CHAT_GAP) return;
       const text = cleanText(msg.text, 200);
@@ -518,7 +580,7 @@
       if (effect === 'gif') {
         if (v.img.done && v.img.done.id === msg.gifId) { gif = v.img.done.bytes; gifType = checkImage(gif); }
         v.img.done = null;
-        if (!gifType || now - lastGifAt < GIF_GAP) { gif = null; gifType = null; effect = 'party'; }
+        if (!gifType || now - lastGifAt < (viewers.size > 3 ? GIF_GAP * 2 : GIF_GAP)) { gif = null; gifType = null; effect = 'party'; }
         else lastGifAt = now;
       } else if (effect === 'mega') {
         if (now - lastMegaAt < MEGA_GAP) effect = 'party'; else lastMegaAt = now;
@@ -533,8 +595,9 @@
       // Entire-screen mode already sends the host's PC sound, so viewers must not play it a second time.
       const local = shareMode !== 'screen';
       const gifId = gif ? gifSeq++ : 0;
+      const parts = gif ? imageParts(gif, gifId) : [];
       for (const w of viewers.values()) {
-        if (gif) sendImage(w.conn, gif, gifId);
+        for (const m of parts) send(w.conn, m);
         send(w.conn, { type: 'donate', from: d.from, amount: d.amount, msg: d.msg, effect, gifId, tts, local });
       }
     } else if (msg.type === 'sound') {
@@ -561,7 +624,7 @@
     const v = viewers.get(id);
     if (!v) return;
     viewers.delete(id);
-    setTimeout(() => { v.call.close(); v.conn.close(); }, delay || 0);
+    setTimeout(() => { closeOldCall(v); if (v.call) v.call.close(); v.conn.close(); }, delay || 0);
     renderPeople();
     retuneAll();
     addChatLine('', '🚪 ' + v.name + ' left', true);
@@ -571,20 +634,37 @@
   function retuneAll() { clearTimeout(retuneTimer); retuneTimer = setTimeout(retuneNow, 300); }
   function retuneNow() {
     for (const v of viewers.values()) {
-      const pc = v.call.peerConnection;
-      if (pc && pc.connectionState === 'connected') tuneSenders(pc);
+      const pc = v.call && v.call.peerConnection;
+      if (pc && pc.connectionState === 'connected') tuneSenders(pc, v);
     }
   }
-  async function tuneSenders(pc) {
+  // Picks the level for one viewer: their choice, never above the streamer's limit; "auto" shares the upload.
+  function levelFor(v) {
+    const cap = QUALITY[validQ($('hostQuality').value)];
+    const mine = QUALITY[validQ(v && v.q)];
+    if (mine && cap) return mine.rank <= cap.rank ? mine : cap;
+    return mine || cap || null;
+  }
+  async function tuneSenders(pc, v) {
     for (const s of pc.getSenders()) {
       if (!s.track) continue;
       const p = s.getParameters();
       if (!p.encodings || !p.encodings.length) continue;
       if (s.track.kind === 'video') {
         const many = viewers.size > 4;
-        p.encodings[0].maxBitrate = Math.round(Math.max(1500000, Math.min(8000000, UPLOAD_BUDGET / Math.max(1, viewers.size))));
-        p.encodings[0].maxFramerate = many ? 30 : 60;
-        p.encodings[0].scaleResolutionDownBy = many ? 1.5 : 1;
+        const share = Math.max(1500000, Math.min(8000000, UPLOAD_BUDGET / Math.max(1, viewers.size)));
+        const lv = levelFor(v);
+        const srcH = (s.track.getSettings && s.track.getSettings().height) || 1080;
+        if (lv) {
+          const capped = validQ($('hostQuality').value) !== 'auto';
+          p.encodings[0].maxBitrate = Math.round(capped ? Math.min(lv.br, Math.max(share, 2500000)) : Math.min(lv.br, share));
+          p.encodings[0].maxFramerate = lv.fps;
+          p.encodings[0].scaleResolutionDownBy = Math.max(1, srcH / lv.h);
+        } else {
+          p.encodings[0].maxBitrate = Math.round(share);
+          p.encodings[0].maxFramerate = many ? 30 : 60;
+          p.encodings[0].scaleResolutionDownBy = many ? 1.5 : 1;
+        }
       } else {
         p.encodings[0].maxBitrate = 256000;
       }
@@ -634,6 +714,26 @@
 
   // ---------------- Viewer (the one watching) ----------------
   let hostImg = {};
+  let curCall = null, frameTimer = null, recallAt = 0;
+  // If no picture shows up a few seconds after the stream starts, nudge the player, then ask the host to resend.
+  function watchFrames() {
+    clearTimeout(frameTimer);
+    let step = 0;
+    const check = () => {
+      const vid = $('remote');
+      if (!viewPeer || !gotStream) return;
+      if (vid.videoWidth > 0 && vid.readyState >= 2 && !vid.paused) return; // picture is there
+      step++;
+      if (step === 1) { const s = vid.srcObject; vid.srcObject = null; vid.srcObject = s; vid.play().catch(() => {}); }
+      else if (step === 2 && Date.now() - recallAt > 15000 && viewConn && viewConn.open) {
+        recallAt = Date.now();
+        $('watchStatus').textContent = 'No picture yet, asking for the video again…'; $('watchStatus').className = 'warn';
+        send(viewConn, { type: 'recall' });
+      } else if (step >= 3) { $('unmute').hidden = false; return; } // last resort: the click-to-play button
+      frameTimer = setTimeout(check, 4000);
+    };
+    frameTimer = setTimeout(check, 4000);
+  }
   let viewPeer = null, viewConn = null, watchTimer = null, gotStream = false, cdTimer = null, lastDonateSent = 0;
 
   $('nameIn').value = cleanName(store.get('gs-name') || '');
@@ -663,6 +763,8 @@
         if (viewPeer !== peer) return;
         clearTimeout(watchTimer);
         setText($('homeStatus'), 'Connected. Starting video…');
+        const q = validQ($('viewerQuality').value);
+        if (q !== 'auto') send(conn, { type: 'quality', q });
         watchTimer = setTimeout(() => watchFail('Video did not start. Ask your friend to check the share, then try again.'), 30000);
       });
       conn.on('data', msg => onHostData(peer, msg));
@@ -678,7 +780,7 @@
       const pc = call.peerConnection;
       let lostTimer = null;
       if (pc) pc.addEventListener('connectionstatechange', () => {
-        if (viewPeer !== peer) return;
+        if (viewPeer !== peer || curCall !== call) return;
         const st = pc.connectionState;
         clearTimeout(lostTimer);
         if (st === 'connected') {
@@ -691,12 +793,16 @@
           else watchFail('Your networks blocked a direct connection. Try another network (e.g. phone hotspot) or use Discord.');
         }
       });
+      const prev = curCall;
+      curCall = call;
       call.on('stream', stream => {
-        if (viewPeer !== peer) return;
+        if (viewPeer !== peer || curCall !== call) return;
         clearTimeout(watchTimer);
         if (!gotStream) { gotStream = true; playStream(stream); }
+        else { const vid = $('remote'); vid.srcObject = stream; vid.play().catch(() => {}); watchFrames(); }
+        if (prev && prev !== call) { try { prev.close(); } catch (e) { /* ignore */ } }
       });
-      call.on('close', () => { if (viewPeer === peer && gotStream) watchEnded('Your friend stopped sharing.'); });
+      call.on('close', () => { if (viewPeer === peer && gotStream && curCall === call) watchEnded('Your friend stopped sharing.'); });
     });
     peer.on('error', err => {
       if (viewPeer !== peer) return;
@@ -771,12 +877,11 @@
     vid.srcObject = stream;
     vid.muted = false;
     vid.volume = Number($('vol').value);
-    vid.play().then(() => playIntro(viewerVolume()), () => {
-      vid.muted = true; vid.play().catch(() => {}); $('unmute').hidden = false; updateMuteBtn();
-      playIntro(0);
-    });
+    vid.play().catch(() => { vid.muted = true; vid.play().catch(() => {}); $('unmute').hidden = false; updateMuteBtn(); cancelIntro(); });
     updateMuteBtn();
     showWatchStatus();
+    playIntro(navigator.userActivation && !navigator.userActivation.hasBeenActive ? 0 : viewerVolume());
+    watchFrames();
   }
 
   function showWatchStatus() {
@@ -803,6 +908,8 @@
     $('viewerCount').textContent = '';
     stopSpeech();
     cancelIntro();
+    clearTimeout(frameTimer);
+    curCall = null;
     resetViewModes();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (!quiet) { showView('home'); setText($('homeStatus'), ''); }
@@ -847,7 +954,7 @@
     if (FX.tierFor(amount) === 'gif') {
       const f = $('gifIn').files && $('gifIn').files[0];
       if (f) {
-        if (f.size > GIF_MAX) return fail('That image is over 1.5 MB.');
+        if (f.size > GIF_MAX) return fail('That image is over 5 MB.');
         const bytes = new Uint8Array(await f.arrayBuffer());
         if (!sniffImage(bytes)) return fail('That file is not a GIF/WebP/PNG/JPEG.');
         if (!checkImage(bytes)) return fail('That image is too big (max 4096 px per side).');
@@ -891,6 +998,6 @@
 
   // Test hook, only on localhost with ?test (used for automated checks, never on the live site).
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('test')) {
-    window.GameShare = { startHost };
+    window.GameShare = { startHost, recall: () => send(viewConn, { type: 'recall' }) };
   }
 })();

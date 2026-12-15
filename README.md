@@ -23,13 +23,14 @@ Type your name and the code, then click **Watch**. Volume slider, Fullscreen (or
 ## Extras
 - **Fixed code:** each streamer keeps the same code every time (saved in the browser). "Change code" makes a new one.
 - **Chat** beside the stream, with an emoji picker. Host and viewers can talk.
-- **Fake donations (R$, not real money):** R$ 100 coin rain, R$ 1.000 hearts, R$ 5.000 shakes the stream, R$ 10.000 party, R$ 9.999.999 shows your GIF (max 1.5 MB, 4096 px), R$ 67 mi goes crazy. Custom amounts play the closest tier. One donation every 4 s per viewer; GIFs at most every 15 s and the 67 mi effect every 30 s for the whole stream.
+- **Fake donations (R$, not real money):** R$ 100 coin rain, R$ 1.000 hearts, R$ 5.000 shakes the stream, R$ 10.000 party, R$ 9.999.999 shows your GIF (max 5 MB, 4096 px), R$ 67 mi goes crazy. Custom amounts play the closest tier. One donation every 4 s per viewer; GIFs at most every 15 s and the 67 mi effect every 30 s for the whole stream.
 - **Laugh button:** plays a random laugh for everyone (streamer too), 30 s cooldown for the whole stream.
 - **Mute** button keeps your volume; unmute goes back to it.
 - The streamer can turn donation effects and laugh sounds off on the sharing screen.
 
 - **Read-aloud:** donations are read out loud for everyone (streamer can turn it off; muted viewers hear nothing).
 - **Theatre mode** hides everything except the stream and chat; **Hide chat** gives the stream the full width.
+- **Quality:** each viewer picks Auto, 1080p60, 720p60, 720p30 or 480p30 next to the volume; the streamer can set a max for everyone.
 - **Dark mode** by default (sun/moon button), and **EN / PT-BR** language switch at the top.
 
 ## Good to know

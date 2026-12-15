@@ -158,8 +158,10 @@
       function onSkip() { finish(true); }
       cancelRunning = onSkip;
 
+      timer = setTimeout(function () { finish(false); }, TOTAL);
       el.replaceChildren();
       el.hidden = false;
+      try {
       el.style.display = 'flex';
       el.style.flexDirection = 'column';
       el.style.alignItems = 'center';
@@ -245,7 +247,7 @@
       if (opts.volume > 0) {
         try { sound = startSound(Math.min(1, opts.volume)); } catch (e) { sound = null; }
       }
-      timer = setTimeout(function () { finish(false); }, TOTAL);
+      } catch (e) { finish(true); }
     });
     return running;
   }
