@@ -1,4 +1,4 @@
-# Game Share
+# MapperTV
 
 Share your screen **with game audio** with a friend. One web page, no install, no account.
 
@@ -27,6 +27,10 @@ Type your name and the code, then click **Watch**. Volume slider, Fullscreen (or
 - **Laugh button:** plays a random laugh for everyone (streamer too), 30 s cooldown for the whole stream.
 - **Mute** button keeps your volume; unmute goes back to it.
 - The streamer can turn donation effects and laugh sounds off on the sharing screen.
+
+- **Read-aloud:** donations are read out loud for everyone (streamer can turn it off; muted viewers hear nothing).
+- **Theatre mode** hides everything except the stream and chat; **Hide chat** gives the stream the full width.
+- **Dark mode** by default (sun/moon button), and **EN / PT-BR** language switch at the top.
 
 ## Good to know
 - Video goes directly PC to PC (WebRTC). The free PeerJS server only introduces the two PCs.

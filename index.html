@@ -5,22 +5,35 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src https://0.peerjs.com wss://0.peerjs.com; media-src 'self' blob: mediastream:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Game Share</title>
+<title>MapperTV</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="effects.css">
 </head>
 <body>
 
 <header class="nav">
-  <div class="logo"><span class="logo-mark">🎮</span> Game Share</div>
-  <span id="netPill" class="pill">Connecting…</span>
+  <div class="logo">
+    <svg class="logo-svg" viewBox="0 0 28 32" width="22" height="26" aria-hidden="true" focusable="false">
+      <path d="M2 2h6v28H2z" fill="#B20710"/>
+      <path d="M20 2h6v28h-6z" fill="#B20710"/>
+      <path d="M2 2h6l18 28h-6z" fill="#E50914"/>
+      <path d="M8 2l3.5 5.4L8 12z" fill="#831010"/>
+      <path d="M20 30l-3.5-5.4L20 20z" fill="#831010"/>
+    </svg>
+    <span class="logo-word">MapperTV</span>
+  </div>
+  <div class="nav-right">
+    <span id="netPill" class="pill">Connecting…</span>
+    <select id="langSel" aria-label="Language"><option value="en">EN</option><option value="pt-BR">PT-BR</option></select>
+    <button id="themeBtn" class="icon-btn ghost" type="button" aria-label="Theme">🌓</button>
+  </div>
 </header>
 
 <main class="wrap">
 
 <section id="home" class="bento">
   <div class="card hero">
-    <h1>Game Share</h1>
+    <h1>MapperTV</h1>
     <p class="sub">Share your screen with game audio. Direct from PC to PC, no account.</p>
   </div>
 
@@ -61,48 +74,56 @@
 </section>
 
 <section id="live" class="live" hidden>
-  <div class="live-main">
 
-    <div id="hostView" hidden>
+  <div id="hostView" hidden>
+    <div id="hostStage" class="hoststage stage-area">
+      <video id="preview" autoplay muted playsinline></video>
+      <div id="hostFx" class="fx"></div>
+    </div>
+    <div class="card bar ctrls">
+      <span class="badge-live">● LIVE</span>
+      <button id="stopBtn" type="button">Stop sharing</button>
+      <button id="copyBtn" class="ghost" type="button">Copy code</button>
+      <span id="codeOut" class="code">······</span>
+      <strong id="hostCount" class="count">Watching: 0 / 10</strong>
+      <span class="spacer"></span>
+      <button id="hostTheatreBtn" class="ghost" type="button">Theatre</button>
+      <button id="hostChatToggleBtn" class="ghost" type="button">Hide chat</button>
+    </div>
+    <div class="below">
       <div class="card">
-        <div class="row between">
-          <h2>You are live</h2>
-          <span class="badge-live">● LIVE</span>
-        </div>
-        <div class="label">Your code</div>
-        <div class="code" id="codeOut">······</div>
-        <div class="row">
-          <button id="copyBtn" class="ghost" type="button">Copy code</button>
-          <button id="stopBtn" type="button">Stop sharing</button>
-          <strong id="hostCount" class="count">Watching: 0 / 10</strong>
-          <div class="toggles"><label><input type="checkbox" id="allowFx" checked> Donation effects</label> <label><input type="checkbox" id="allowSounds" checked> Laugh sounds</label></div>
-        </div>
+        <h2>You are live</h2>
         <p id="audioStatus" class="status"></p>
+        <div class="toggles">
+          <label><input type="checkbox" id="allowFx" checked> Donation effects</label>
+          <label><input type="checkbox" id="allowSounds" checked> Laugh sounds</label>
+          <label><input type="checkbox" id="allowTts" checked> Read donations aloud</label>
+        </div>
         <p class="note">Game not showing for your friend? In the game, change Display mode from Fullscreen to <b>Borderless</b>.</p>
         <p id="hostStatus" class="status">Getting a code…</p>
         <div id="people"></div>
       </div>
-      <div id="hostStage" class="hoststage">
-        <video id="preview" autoplay muted playsinline></video>
-        <div id="hostFx" class="fx"></div>
-      </div>
+    </div>
+  </div>
+
+  <div id="watchView" hidden>
+    <div id="stage" class="stage-area">
+      <video id="remote" autoplay playsinline></video>
+      <button id="unmute" type="button" hidden>Click for sound</button>
+      <div id="fx" class="fx"></div>
+    </div>
+    <div class="card bar ctrls">
+      <button id="muteBtn" class="ghost icon-btn" type="button" aria-label="Mute">🔊</button>
+      <input id="vol" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
+      <button id="fsBtn" class="ghost" type="button">⛶ Fullscreen</button>
+      <button id="theatreBtn" class="ghost" type="button">Theatre</button>
+      <button id="chatToggleBtn" class="ghost" type="button">Hide chat</button>
+      <button id="leaveBtn" class="ghost" type="button">Leave</button>
+      <span class="count" id="viewerCount"></span>
+      <span id="watchStatus"></span>
     </div>
 
-    <div id="watchView" hidden>
-      <div id="stage">
-        <video id="remote" autoplay playsinline></video>
-        <button id="unmute" type="button" hidden>Click for sound</button>
-        <div id="fx" class="fx"></div>
-      </div>
-      <div class="card bar">
-        <button id="muteBtn" class="ghost" type="button">🔊 Mute</button>
-        <input id="vol" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
-        <button id="fsBtn" class="ghost" type="button">⛶ Fullscreen</button>
-        <button id="leaveBtn" class="ghost" type="button">Leave</button>
-        <span class="count" id="viewerCount"></span>
-        <span id="watchStatus"></span>
-      </div>
-
+    <div class="below">
       <div class="card donate">
         <h2>Donate (fake money)</h2>
         <div class="tiers">
@@ -132,10 +153,10 @@
         <div class="row">
           <button id="soundBtn" class="ghost" type="button">😂 Laugh sound</button>
           <span id="soundCd" class="note"></span>
+          <label class="toggles"><input type="checkbox" id="viewerTts" checked> Read donations aloud</label>
         </div>
       </div>
     </div>
-
   </div>
 
   <aside id="chatPanel" class="card chat">
@@ -152,8 +173,12 @@
 
 </main>
 
+<div id="intro" hidden></div>
+
 <script src="vendor/peerjs-1.5.4.min.js"></script>
 <script src="effects.js"></script>
+<script src="intro.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -18,6 +18,7 @@
   const IMG_SIDE_MAX = 4096, IMG_PIXELS_MAX = 16e6;
   const GIF_GAP = 15000, MEGA_GAP = 30000; // stream-wide, so effects can't run back to back
   const MSG_WINDOW = 5000, MSG_MAX = 300;  // per viewer; above this the viewer is removed
+  const TTS_GAP = 8000, TTS_MSG_MAX = 80;
   const EFFECTS = ['coins', 'hearts', 'shake', 'party', 'gif', 'mega'];
   const CHAT_GAP = 700, DONATE_GAP = 4000;
   const PEER_OPTS = { config: { iceServers: [
@@ -149,6 +150,68 @@
   }
   const FX = window.GSFX;
 
+  // ---------------- Theme, theatre, speech ----------------
+  function applyTheme(theme) {
+    document.body.classList.toggle('light', theme === 'light');
+    $('themeBtn').textContent = theme === 'light' ? '🌙' : '☀️';
+    $('themeBtn').title = theme === 'light' ? 'Dark mode' : 'Light mode';
+  }
+  let theme = store.get('gs-theme') === 'light' ? 'light' : 'dark'; // dark by default
+  applyTheme(theme);
+  $('themeBtn').onclick = () => { theme = theme === 'light' ? 'dark' : 'light'; store.set('gs-theme', theme); applyTheme(theme); };
+
+  function syncViewButtons() {
+    const th = document.body.classList.contains('theatre'), nc = document.body.classList.contains('nochat');
+    for (const id of ['theatreBtn', 'hostTheatreBtn']) $(id).textContent = th ? 'Exit theatre' : 'Theatre';
+    for (const id of ['chatToggleBtn', 'hostChatToggleBtn']) $(id).textContent = nc ? 'Show chat' : 'Hide chat';
+    if (window.I18N) window.I18N.apply();
+  }
+  function toggleBody(cls) { document.body.classList.toggle(cls); syncViewButtons(); }
+  for (const id of ['theatreBtn', 'hostTheatreBtn']) $(id).onclick = () => toggleBody('theatre');
+  for (const id of ['chatToggleBtn', 'hostChatToggleBtn']) $(id).onclick = () => toggleBody('nochat');
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !document.body.classList.contains('theatre') || document.fullscreenElement) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || !$('emojiPicker').hidden) return;
+    toggleBody('theatre');
+  });
+  function resetViewModes() { document.body.classList.remove('theatre', 'nochat'); syncViewButtons(); }
+
+  // Text-to-speech for donations: a natural voice in the page language, never when muted.
+  let voices = [];
+  const loadVoices = () => { try { voices = speechSynthesis.getVoices() || []; } catch (e) { voices = []; } };
+  if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.addEventListener('voiceschanged', loadVoices); }
+  const pageLang = () => (store.get('gs-lang') === 'pt-BR' ? 'pt-BR' : 'en');
+  function pickVoice(lang) {
+    const base = lang.slice(0, 2).toLowerCase();
+    const same = voices.filter(v => (v.lang || '').toLowerCase().startsWith(base));
+    const exact = same.filter(v => (v.lang || '').toLowerCase() === lang.toLowerCase());
+    const pool = exact.length ? exact : same;
+    return pool.find(v => /natural|neural|online/i.test(v.name)) || pool.find(v => /google/i.test(v.name)) || pool[0] || null;
+  }
+  function speakDonation(d, volume) {
+    if (!('speechSynthesis' in window) || !(volume > 0)) return;
+    if (speechSynthesis.pending) return; // one waiting line at most, so a burst can't pile up
+    const lang = pageLang();
+    const who = String(d.from).replace(/\s#[A-Z0-9]{4}$/, '');
+    const amt = Number(d.amount).toLocaleString(lang, { maximumFractionDigits: 2 });
+    const msg = String(d.msg || '').slice(0, TTS_MSG_MAX);
+    const text = ((lang === 'pt-BR' ? who + ' doou ' + amt + ' reais. ' : who + ' donated ' + amt + ' reais. ') + msg)
+      .replace(/[<>&]/g, ' '); // no speech markup
+    const u = new SpeechSynthesisUtterance(text.slice(0, 140));
+    u.lang = lang;
+    const v = pickVoice(lang);
+    if (v) u.voice = v;
+    u.volume = Math.max(0, Math.min(1, volume));
+    u.rate = 1;
+    speechSynthesis.speak(u);
+  }
+  function stopSpeech() { try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+  function viewerVolume() { const v = $('remote'); return v.muted ? 0 : v.volume; }
+  function cancelIntro() { if (window.MTVIntro && window.MTVIntro.cancel) window.MTVIntro.cancel(); }
+  function playIntro(volume) {
+    if (window.MTVIntro) window.MTVIntro.play($('intro'), { volume }).catch(() => {});
+  }
+
   // ---------------- Chat (shared by host and viewers) ----------------
   let chatSend = null; // set when live: host posts directly, viewer sends to host
   let lastChatSent = 0;
@@ -246,6 +309,7 @@
 
   // ---------------- Host (the one sharing) ----------------
   let hostPeer = null, screenStream = null, shareMode = 'window', sharing = false, soundUntil = 0;
+  let lastTtsAt = 0;
   let lastGifAt = 0, lastMegaAt = 0, opening = 0, gifSeq = 1;
   const viewers = new Map(); // peerId -> { call, conn, name, lastChat, lastDonate }
   const blocked = new Set(); // peerIds removed this session
@@ -342,6 +406,7 @@
     chatSend = text => postChat(hostName, text);
     $('codeOut').textContent = myCode;
     setText($('hostStatus'), 'Getting your code ready…');
+    if (shareMode !== "screen") playIntro(1); // on Entire screen it would be captured into the stream
     createHostPeer(0);
   }
 
@@ -461,10 +526,16 @@
       if (!$('allowFx').checked) { effect = 'none'; gif = null; gifType = null; }
       const d = { from: v.name, amount: Math.round(amount * 100) / 100, msg: cleanText(msg.msg, 100), effect, gif, gifType };
       showDonation($('hostFx'), d);
+      // Stream-wide gap so one person cannot hog the voice.
+      const tts = $('allowTts').checked && now - lastTtsAt >= TTS_GAP;
+      if (tts) lastTtsAt = now;
+      if (tts) speakDonation(d, 1);
+      // Entire-screen mode already sends the host's PC sound, so viewers must not play it a second time.
+      const local = shareMode !== 'screen';
       const gifId = gif ? gifSeq++ : 0;
       for (const w of viewers.values()) {
         if (gif) sendImage(w.conn, gif, gifId);
-        send(w.conn, { type: 'donate', from: d.from, amount: d.amount, msg: d.msg, effect, gifId });
+        send(w.conn, { type: 'donate', from: d.from, amount: d.amount, msg: d.msg, effect, gifId, tts, local });
       }
     } else if (msg.type === 'sound') {
       if (!$('allowSounds').checked) return send(conn, { type: 'notice', text: 'The streamer turned laugh sounds off.' });
@@ -473,7 +544,7 @@
       const clip = Math.random() < 0.5 ? 0 : 1;
       playClip(clip, 1);
       addChatLine('', '🔊 ' + v.name + ' played a laugh', true);
-      broadcast({ type: 'sound', clip, from: v.name, ms: SOUND_COOLDOWN });
+      broadcast({ type: 'sound', clip, from: v.name, ms: SOUND_COOLDOWN, local: shareMode !== 'screen' });
     }
   }
 
@@ -541,7 +612,7 @@
     broadcast({ type: 'count', n });
     if (n) setText($('hostStatus'), n + (n === 1 ? ' friend watching' : ' friends watching'), 'ok');
     else setText($('hostStatus'), 'Live. Waiting for friends to enter your code…');
-    document.title = n ? '(' + n + ' watching) Game Share' : 'Game Share';
+    document.title = n ? '(' + n + ' watching) MapperTV' : 'MapperTV';
   }
 
   function stopShare() {
@@ -553,7 +624,10 @@
     $('preview').srcObject = null;
     $('people').replaceChildren();
     $('hostCount').textContent = 'Watching: 0 / ' + MAX_VIEWERS;
-    document.title = 'Game Share';
+    document.title = 'MapperTV';
+    stopSpeech();
+    cancelIntro();
+    resetViewModes();
     showView('home');
     setText($('homeStatus'), 'Stopped sharing.');
   }
@@ -655,14 +729,15 @@
         hostImg.done = null;
         let effect = msg.effect === 'none' || EFFECTS.includes(msg.effect) ? msg.effect : FX.tierFor(amount);
         if (effect === 'gif' && !gif) effect = 'party';
-        showDonation($('fx'), { from: cleanText(msg.from, 32) || '?', amount, msg: cleanText(msg.msg, 100), effect, gif, gifType });
+        const dd = { from: cleanText(msg.from, 32) || '?', amount, msg: cleanText(msg.msg, 100), effect, gif, gifType };
+        showDonation($('fx'), dd);
+        if (msg.tts === true && msg.local !== false && $('viewerTts').checked) speakDonation(dd, viewerVolume());
         break;
       }
       case 'sound': {
         const clip = msg.clip === 0 || msg.clip === 1 ? msg.clip : null;
         if (clip !== null) {
-          const vid = $('remote');
-          playClip(clip, vid.muted ? 0 : vid.volume);
+          if (msg.local !== false) playClip(clip, viewerVolume());
           addChatLine('', '🔊 ' + (cleanText(msg.from, 32) || '?') + ' played a laugh', true);
         }
         startCooldown(Number(msg.ms));
@@ -696,7 +771,10 @@
     vid.srcObject = stream;
     vid.muted = false;
     vid.volume = Number($('vol').value);
-    vid.play().catch(() => { vid.muted = true; vid.play().catch(() => {}); $('unmute').hidden = false; updateMuteBtn(); });
+    vid.play().then(() => playIntro(viewerVolume()), () => {
+      vid.muted = true; vid.play().catch(() => {}); $('unmute').hidden = false; updateMuteBtn();
+      playIntro(0);
+    });
     updateMuteBtn();
     showWatchStatus();
   }
@@ -723,15 +801,24 @@
     vid.pause(); vid.srcObject = null;
     $('unmute').hidden = true;
     $('viewerCount').textContent = '';
+    stopSpeech();
+    cancelIntro();
+    resetViewModes();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     if (!quiet) { showView('home'); setText($('homeStatus'), ''); }
   }
 
   // Mute keeps the slider where it was, so unmuting returns to the same volume.
-  function updateMuteBtn() { $('muteBtn').textContent = $('remote').muted ? '🔇 Unmute' : '🔊 Mute'; }
+  function updateMuteBtn() {
+    const m = $('remote').muted;
+    $('muteBtn').textContent = m ? '🔇' : '🔊';
+    $('muteBtn').title = m ? 'Unmute' : 'Mute';
+    $('muteBtn').setAttribute('aria-label', m ? 'Unmute' : 'Mute');
+  }
   $('muteBtn').onclick = () => {
     const v = $('remote');
     v.muted = !v.muted;
+    if (v.muted) stopSpeech();
     if (!v.muted) { $('unmute').hidden = true; v.play().catch(() => {}); }
     updateMuteBtn();
   };
@@ -796,7 +883,7 @@
   $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') startWatch(); });
   $('leaveBtn').onclick = () => leaveWatch(false);
   $('unmute').onclick = () => { const v = $('remote'); v.muted = false; v.play().catch(() => {}); $('unmute').hidden = true; updateMuteBtn(); };
-  $('vol').oninput = e => { $('remote').volume = Number(e.target.value); };
+  $('vol').oninput = e => { $('remote').volume = Number(e.target.value); if (!(Number(e.target.value) > 0)) stopSpeech(); };
   $('fsBtn').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen(); };
   $('remote').ondblclick = () => $('fsBtn').onclick();
   window.addEventListener('beforeunload', () => { if (hostPeer) hostPeer.destroy(); if (viewPeer) viewPeer.destroy(); });
