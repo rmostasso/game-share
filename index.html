@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://0.peerjs.com wss://0.peerjs.com; media-src 'self' blob: mediastream:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Game Share</title>
 <style>
   :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --accent:#7c5cff; --ok:#3ecf8e; --warn:#f5b041; --err:#ff6b6b; }
@@ -20,7 +22,8 @@
   button:hover { filter:brightness(1.1); }
   button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); }
   button:disabled { opacity:.5; cursor:default; }
-  input[type=text] { width:100%; background:#0c0e12; border:1px solid var(--line); border-radius:8px; color:var(--text); padding:10px 12px; font:600 22px/1 ui-monospace,Consolas,monospace; letter-spacing:4px; text-transform:uppercase; margin-bottom:12px; }
+  input[type=text] { width:100%; background:#0c0e12; border:1px solid var(--line); border-radius:8px; color:var(--text); padding:10px 12px; font:inherit; margin-bottom:12px; }
+  #codeIn { width:100%; background:#0c0e12; border:1px solid var(--line); border-radius:8px; color:var(--text); padding:10px 12px; font:600 22px/1 ui-monospace,Consolas,monospace; letter-spacing:4px; text-transform:uppercase; margin-bottom:12px; }
   .status { margin-top:16px; min-height:1.5em; color:var(--muted); }
   .ok { color:var(--ok); } .warn { color:var(--warn); } .err { color:var(--err); }
   .code { font:700 48px/1 ui-monospace,Consolas,monospace; letter-spacing:8px; margin:8px 0 12px; user-select:all; }
@@ -34,6 +37,8 @@
   .watch-wrap { max-width:none; padding:16px; }
   .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:12px; color:var(--muted); }
   .bar input[type=range] { width:140px; }
+  .person { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:8px 0; border-top:1px solid var(--line); }
+  .person span { flex:1; min-width:160px; }
   .note { color:var(--muted); font-size:13px; margin-top:24px; }
 </style>
 </head>
@@ -46,15 +51,17 @@
     <section class="card">
       <h2>Share my screen</h2>
       <ol>
+        <li>Turn on Windows <b>Do Not Disturb</b> and close private windows. Your friend sees and hears everything on your screen.</li>
         <li>Click <b>Share</b>.</li>
         <li>Pick the <b>Entire screen</b> tab and your screen.</li>
         <li>Turn on <b>Also share system audio</b> (bottom left).</li>
-        <li>Send the code to your friend.</li>
+        <li>Send the code to your friend, then click <b>Accept</b> when they ask to join.</li>
       </ol>
       <button id="shareBtn">Share</button>
     </section>
     <section class="card">
       <h2>Watch a friend</h2>
+      <input id="nameIn" type="text" maxlength="20" placeholder="Your name" autocomplete="nickname">
       <input id="codeIn" type="text" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false">
       <button id="watchBtn">Watch</button>
     </section>
@@ -74,6 +81,7 @@
     </div>
     <p id="audioStatus" class="status"></p>
     <p id="hostStatus" class="status">Getting a code…</p>
+    <div id="people"></div>
     <video id="preview" autoplay muted playsinline></video>
   </div>
 </section>
@@ -91,258 +99,7 @@
   </div>
 </section>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script>
-(() => {
-  'use strict';
-  const PREFIX = 'gameshare-v1-';
-  const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I
-  const PEER_OPTS = { config: { iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
-  ] } };
-  const $ = id => document.getElementById(id);
-
-  function show(id) {
-    for (const v of ['home', 'hostView', 'watchView']) $(v).hidden = (v !== id);
-  }
-  function setText(el, text, cls) { el.textContent = text; el.className = 'status' + (cls ? ' ' + cls : ''); }
-
-  function makeCode() {
-    const a = new Uint32Array(6);
-    crypto.getRandomValues(a);
-    return Array.from(a, n => ALPHABET[n % ALPHABET.length]).join('');
-  }
-
-  // Ask for stereo, high-bitrate Opus so game audio sounds right (default is mono, voice-tuned).
-  function stereoSdp(sdp) {
-    const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
-    if (!m) return sdp;
-    const pt = m[1];
-    return sdp.replace(new RegExp('a=fmtp:' + pt + ' ([^\\r\\n]*)'), (line, params) => {
-      const extra = ['stereo=1', 'sprop-stereo=1', 'maxaveragebitrate=320000']
-        .filter(p => !params.includes(p.split('=')[0] + '='));
-      return extra.length ? line + ';' + extra.join(';') : line;
-    });
-  }
-
-  if (typeof Peer === 'undefined') {
-    setText($('homeStatus'), 'Could not load the connection library. Check your internet and reload.', 'err');
-    $('shareBtn').disabled = $('watchBtn').disabled = true;
-    return;
-  }
-
-  // ---------------- Host (the one sharing) ----------------
-  let hostPeer = null, screenStream = null;
-  const viewers = new Map(); // peerId -> { call, conn }
-
-  async function startShare() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-      return setText($('homeStatus'), 'This browser cannot share the screen. Use Chrome or Edge on Windows.', 'err');
-    }
-    let stream;
-    try {
-      stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 60, max: 60 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, sampleRate: 48000 },
-        systemAudio: 'include',
-        selfBrowserSurface: 'exclude',
-        surfaceSwitching: 'include'
-      });
-    } catch (e) {
-      return setText($('homeStatus'), e.name === 'NotAllowedError' ? 'Sharing was cancelled.' : 'Could not start sharing: ' + e.message, 'err');
-    }
-    startHost(stream);
-  }
-
-  function startHost(stream) {
-    screenStream = stream;
-    const v = stream.getVideoTracks()[0];
-    const a = stream.getAudioTracks()[0];
-    if (v && 'contentHint' in v) v.contentHint = 'motion';
-    if (a && 'contentHint' in a) a.contentHint = 'music';
-    show('hostView');
-    $('preview').srcObject = stream;
-    if (a) setText($('audioStatus'), 'Game audio: ON', 'ok');
-    else setText($('audioStatus'), 'Game audio: OFF. Click Stop, Share again, choose Entire screen and turn on "Also share system audio".', 'warn');
-    if (v) v.addEventListener('ended', stopShare);
-    createHostPeer(0);
-  }
-
-  function createHostPeer(tries) {
-    const code = makeCode();
-    const peer = new Peer(PREFIX + code, PEER_OPTS);
-    hostPeer = peer;
-    peer.on('open', () => {
-      $('codeOut').textContent = code;
-      updateViewers();
-    });
-    peer.on('connection', conn => {
-      conn.on('open', () => {
-        const call = peer.call(conn.peer, screenStream, { sdpTransform: stereoSdp });
-        viewers.set(conn.peer, { call, conn });
-        updateViewers();
-        const drop = () => { if (viewers.delete(conn.peer)) { call.close(); conn.close(); updateViewers(); } };
-        const pc = call.peerConnection;
-        let lostTimer = null;
-        if (pc) pc.addEventListener('connectionstatechange', () => {
-          const st = pc.connectionState;
-          clearTimeout(lostTimer);
-          if (st === 'connected') tuneSenders(pc);
-          else if (st === 'disconnected') lostTimer = setTimeout(drop, 10000);
-          else if (st === 'failed' || st === 'closed') drop();
-        });
-        call.on('close', drop);
-        call.on('error', drop);
-        conn.on('close', drop);
-      });
-    });
-    peer.on('disconnected', () => { if (!peer.destroyed && hostPeer === peer) peer.reconnect(); });
-    peer.on('error', err => {
-      if (hostPeer !== peer) return;
-      if (err.type === 'unavailable-id' && tries < 3) { peer.destroy(); createHostPeer(tries + 1); return; }
-      if (err.type === 'peer-unavailable') return; // a viewer left mid-handshake
-      setText($('hostStatus'), 'Connection problem (' + err.type + '). Stop and share again.', 'err');
-    });
-  }
-
-  async function tuneSenders(pc) {
-    for (const s of pc.getSenders()) {
-      if (!s.track) continue;
-      const p = s.getParameters();
-      if (!p.encodings || !p.encodings.length) continue;
-      if (s.track.kind === 'video') { p.encodings[0].maxBitrate = 8000000; p.encodings[0].maxFramerate = 60; }
-      else { p.encodings[0].maxBitrate = 256000; }
-      try { await s.setParameters(p); } catch (e) { console.warn('setParameters', e); }
-    }
-  }
-
-  function updateViewers() {
-    const n = viewers.size;
-    setText($('hostStatus'), n ? n + (n === 1 ? ' friend watching' : ' friends watching') : 'Waiting for your friend to enter the code…', n ? 'ok' : '');
-  }
-
-  function stopShare() {
-    for (const { call, conn } of viewers.values()) { call.close(); conn.close(); }
-    viewers.clear();
-    if (screenStream) screenStream.getTracks().forEach(t => t.stop());
-    screenStream = null;
-    if (hostPeer) { const p = hostPeer; hostPeer = null; p.destroy(); }
-    $('preview').srcObject = null;
-    $('codeOut').textContent = '······';
-    show('home');
-    setText($('homeStatus'), 'Stopped sharing.');
-  }
-
-  // ---------------- Viewer (the one watching) ----------------
-  let viewPeer = null, watchTimer = null, gotStream = false;
-
-  function startWatch() {
-    const code = $('codeIn').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 6) return setText($('homeStatus'), 'The code has 6 characters.', 'err');
-    leaveWatch(true);
-    gotStream = false;
-    $('watchBtn').disabled = true;
-    setText($('homeStatus'), 'Connecting…');
-    const peer = new Peer(PEER_OPTS);
-    viewPeer = peer;
-    watchTimer = setTimeout(() => watchFail('No answer. Check the code and that your friend is still sharing.'), 25000);
-
-    peer.on('open', () => {
-      const conn = peer.connect(PREFIX + code, { reliable: true });
-      conn.on('close', () => { if (viewPeer === peer && gotStream) watchEnded('Your friend stopped sharing.'); });
-    });
-    peer.on('call', call => {
-      call.answer(undefined, { sdpTransform: stereoSdp });
-      const pc = call.peerConnection;
-      let lostTimer = null;
-      if (pc) pc.addEventListener('connectionstatechange', () => {
-        if (viewPeer !== peer) return;
-        const st = pc.connectionState;
-        clearTimeout(lostTimer);
-        if (st === 'connected') {
-          if (gotStream) showWatchStatus();
-        } else if (st === 'disconnected') {
-          $('watchStatus').textContent = 'Connection lost, retrying…'; $('watchStatus').className = 'warn';
-          lostTimer = setTimeout(() => { if (viewPeer === peer) watchEnded('Lost the connection to your friend.'); }, 10000);
-        } else if (st === 'failed' || st === 'closed') {
-          if (gotStream) watchEnded('Lost the connection to your friend.');
-          else watchFail('Your networks blocked a direct connection. Try another network (e.g. phone hotspot) or use Discord.');
-        }
-      });
-      call.on('stream', stream => {
-        if (viewPeer !== peer) return;
-        clearTimeout(watchTimer);
-        if (!gotStream) { gotStream = true; playStream(stream); }
-      });
-      call.on('close', () => { if (viewPeer === peer && gotStream) watchEnded('Your friend stopped sharing.'); });
-    });
-    peer.on('error', err => {
-      if (viewPeer !== peer) return;
-      if (err.type === 'peer-unavailable') watchFail('Code not found. Check it with your friend (codes change each time they share).');
-      else watchFail('Connection problem (' + err.type + '). Try again.');
-    });
-  }
-
-  function playStream(stream) {
-    show('watchView');
-    $('watchBtn').disabled = false;
-    const vid = $('remote');
-    vid.srcObject = stream;
-    vid.muted = false;
-    vid.volume = Number($('vol').value);
-    vid.play().catch(() => { vid.muted = true; vid.play().catch(() => {}); $('unmute').hidden = false; });
-    showWatchStatus();
-  }
-
-  function showWatchStatus() {
-    const s = $('remote').srcObject;
-    const hasAudio = !!s && s.getAudioTracks().length > 0;
-    $('watchStatus').textContent = hasAudio ? 'Connected, with game audio' : 'Connected, but no game audio. Ask your friend to share again with "Also share system audio" on.';
-    $('watchStatus').className = hasAudio ? 'ok' : 'warn';
-  }
-
-  function watchFail(msg) {
-    leaveWatch(true);
-    show('home');
-    setText($('homeStatus'), msg, 'err');
-  }
-  function watchEnded(msg) {
-    leaveWatch(true);
-    show('home');
-    setText($('homeStatus'), msg);
-  }
-  function leaveWatch(quiet) {
-    clearTimeout(watchTimer);
-    $('watchBtn').disabled = false;
-    if (viewPeer) { const p = viewPeer; viewPeer = null; p.destroy(); }
-    const vid = $('remote');
-    vid.pause(); vid.srcObject = null;
-    $('unmute').hidden = true;
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    if (!quiet) { show('home'); setText($('homeStatus'), ''); }
-  }
-
-  // ---------------- Buttons ----------------
-  $('shareBtn').onclick = startShare;
-  $('stopBtn').onclick = stopShare;
-  $('copyBtn').onclick = async () => {
-    try { await navigator.clipboard.writeText($('codeOut').textContent); $('copyBtn').textContent = 'Copied'; }
-    catch { $('copyBtn').textContent = 'Select and copy'; }
-    setTimeout(() => { $('copyBtn').textContent = 'Copy code'; }, 1500);
-  };
-  $('watchBtn').onclick = startWatch;
-  $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') startWatch(); });
-  $('leaveBtn').onclick = () => leaveWatch(false);
-  $('unmute').onclick = () => { const v = $('remote'); v.muted = false; v.play(); $('unmute').hidden = true; };
-  $('vol').oninput = e => { $('remote').volume = Number(e.target.value); };
-  $('fsBtn').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen(); };
-  $('remote').ondblclick = () => $('fsBtn').onclick();
-  window.addEventListener('beforeunload', () => { if (hostPeer) hostPeer.destroy(); if (viewPeer) viewPeer.destroy(); });
-
-  // Test hook: lets an automated check start a share from a generated stream.
-  window.GameShare = { startHost };
-})();
-</script>
+<script src="vendor/peerjs-1.5.4.min.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
