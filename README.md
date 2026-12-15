@@ -11,7 +11,7 @@ Share your screen **with game audio** with a friend. One web page, no install, n
 4. Turn on **Also share system audio** (bottom left of the picker). Without it there is no game audio.
 5. Set the game to **Borderless** (or Windowed Fullscreen) in its display settings. Real Fullscreen often shows up black or not at all. No such option? Right-click the game .exe, Properties, Compatibility, and untick *Disable fullscreen optimizations*.
 6. Send your friend the 6-letter code.
-7. When your friend asks to join, click **Accept**. Up to 2 viewers. Use **Remove** to kick someone.
+7. When your friend asks to join, click **Accept**. Up to 10 viewers. More viewers = more upload and CPU on your PC; quality per viewer drops automatically (above 4 viewers: 30 fps and lower resolution, to protect your game). Use **Remove** to kick someone.
 
 ## Watching
 Type the code, click **Watch**. Type your name so your friend knows it's you, then wait for them to accept. Volume slider, Fullscreen (or double-click the video), Leave.

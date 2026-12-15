@@ -2,7 +2,9 @@
   'use strict';
   const PREFIX = 'gameshare-v1-';
   const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I
-  const MAX_VIEWERS = 2;
+  const MAX_VIEWERS = 10;
+  const MAX_PENDING = 3; // open join requests at once, so request spam cannot take viewer seats
+  const UPLOAD_BUDGET = 16000000; // bits/s of video shared across all viewers (each viewer gets 1.5-8 Mbps)
   const PEER_OPTS = { config: { iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' }
@@ -103,8 +105,8 @@
           setTimeout(() => conn.close(), 500);
           return;
         }
-        if (viewers.size + pending.size >= MAX_VIEWERS) {
-          conn.send({ type: 'full' });
+        if (viewers.size >= MAX_VIEWERS || pending.size >= MAX_PENDING) {
+          conn.send({ type: viewers.size >= MAX_VIEWERS ? 'full' : 'busy' });
           setTimeout(() => conn.close(), 500);
           return;
         }
@@ -132,6 +134,7 @@
   function acceptViewer(peerId) {
     const p = pending.get(peerId);
     if (!p || !hostPeer || !screenStream) return;
+    if (viewers.size >= MAX_VIEWERS) return rejectViewer(peerId, 'full');
     pending.delete(peerId);
     clearTimeout(p.timer);
     const { conn, name } = p;
@@ -144,7 +147,7 @@
     if (pc) pc.addEventListener('connectionstatechange', () => {
       const st = pc.connectionState;
       clearTimeout(lostTimer);
-      if (st === 'connected') tuneSenders(pc);
+      if (st === 'connected') retuneAll();
       else if (st === 'disconnected') lostTimer = setTimeout(() => dropViewer(peerId), 10000);
       else if (st === 'failed' || st === 'closed') dropViewer(peerId);
     });
@@ -156,7 +159,7 @@
     const p = pending.get(peerId) || viewers.get(peerId);
     if (!p) return;
     try { p.conn.send({ type }); } catch (e) { /* already closed */ }
-    if (type !== 'expired') blocked.add(peerId);
+    if (type === 'rejected' || type === 'kicked') blocked.add(peerId);
     dropViewer(peerId, 500);
     renderPeople();
   }
@@ -170,6 +173,16 @@
     const conn = (v && v.conn) || (p && p.conn);
     setTimeout(() => { if (v) v.call.close(); if (conn) conn.close(); }, delay || 0);
     if (v || p) renderPeople();
+    if (v) retuneAll();
+  }
+
+  let retuneTimer = null;
+  function retuneAll() { clearTimeout(retuneTimer); retuneTimer = setTimeout(retuneNow, 300); }
+  function retuneNow() {
+    for (const v of viewers.values()) {
+      const pc = v.call.peerConnection;
+      if (pc && pc.connectionState === 'connected') tuneSenders(pc);
+    }
   }
 
   async function tuneSenders(pc) {
@@ -177,7 +190,7 @@
       if (!s.track) continue;
       const p = s.getParameters();
       if (!p.encodings || !p.encodings.length) continue;
-      if (s.track.kind === 'video') { p.encodings[0].maxBitrate = 8000000; p.encodings[0].maxFramerate = 60; }
+      if (s.track.kind === 'video') { p.encodings[0].maxBitrate = Math.round(Math.max(1500000, Math.min(8000000, UPLOAD_BUDGET / Math.max(1, viewers.size)))); const many = viewers.size > 4; p.encodings[0].maxFramerate = many ? 30 : 60; p.encodings[0].scaleResolutionDownBy = many ? 1.5 : 1; }
       else { p.encodings[0].maxBitrate = 256000; }
       try { await s.setParameters(p); } catch (e) { console.warn('setParameters', e); }
     }
@@ -260,6 +273,7 @@
         if (msg.type === 'accepted') setText($('homeStatus'), 'Accepted. Starting video…', 'ok');
         else if (msg.type === 'rejected') watchFail('Your friend declined.');
         else if (msg.type === 'expired') watchFail('Your friend did not accept in time.');
+        else if (msg.type === 'busy') watchFail('Your friend has several join requests open. Try again in a minute.');
         else if (msg.type === 'full') watchFail('This share already has ' + MAX_VIEWERS + ' viewers.');
         else if (msg.type === 'kicked') watchEnded('Your friend removed you.');
       });
