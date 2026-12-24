@@ -25,7 +25,7 @@ Type your name and the code, then click **Watch**. Volume slider, Fullscreen (or
 - **Typing a code:** capital letters, dashes, and mixing up O with 0 or I with 1 don't matter.
 - **Chat** beside the stream, with an emoji picker. Host and viewers can talk.
 - **Fake donations (R$, not real money):** R$ 100 coin rain, R$ 1.000 hearts, R$ 5.000 shakes the stream, R$ 10.000 party, R$ 9.999.999 shows your GIF (max 5 MB, 4096 px), R$ 67 mi goes crazy. Custom amounts play the closest tier. One donation every 4 s per viewer; GIFs at most every 15 s and the 67 mi effect every 30 s for the whole stream.
-- **Laugh button:** plays a random laugh for everyone (streamer too), 30 s cooldown for the whole stream.
+- **Laugh button:** plays a random laugh for everyone (streamer too), 30 s cooldown for the whole stream. Sounds: ["Tiny creatures sounds" by fvcalderan](https://opengameart.org/content/tiny-creatures-sounds) and ["Evil Laugh 2" by AntumDeluge](https://opengameart.org/content/evil-laugh-2), both CC0, volume adjusted.
 - **Mute** button keeps your volume; unmute goes back to it.
 - The streamer can turn donation effects and laugh sounds off on the sharing screen.
 

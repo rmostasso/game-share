@@ -19,7 +19,7 @@
   const NO_NAME = 'SELECT A NAME';
   const MAX_VIEWERS = 10;
   const UPLOAD_BUDGET = 16000000; // bits/s of video shared across all viewers
-  const SOUNDS = ['sounds/cat-laugh.mp3', 'sounds/frog-laugh.mp3'];
+  const SOUNDS = ['sounds/laugh-squeaky.mp3', 'sounds/laugh-deep.mp3'];
   const SOUND_COOLDOWN = 30000;
   const GIF_MAX = 5 * 1024 * 1024;
   const GIF_PART = 11000; // raw bytes per chunk; base64 JSON stays under PeerJS' 16300-byte JSON limit
