@@ -58,7 +58,10 @@ body.light .hero { background:var(--primary); }
 .tips b { color:var(--ink); }
 .codebox { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
   background:var(--well); border-radius:16px; padding:12px 16px; margin-bottom:14px; }
-.code { font:700 44px/1.1 var(--mono); letter-spacing:8px; user-select:all; color:var(--primary); }
+.my-code { font:700 22px/1.2 var(--mono); letter-spacing:3px; user-select:all; color:var(--primary); overflow-wrap:anywhere; }
+.fav .my-code { padding:8px 12px; background:var(--control); }
+.fav.bad .my-code { color:var(--warn); }
+.status .my-code { font-size:15px; letter-spacing:1px; color:inherit; }
 
 /* controls */
 button { background:var(--primary); color:var(--on-primary); border:1px solid var(--primary); border-radius:12px; padding:10px 18px;
@@ -98,7 +101,8 @@ input[type=checkbox] { accent-color:var(--primary); }
 .fx { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:5; }
 .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:10px 16px; border-radius:20px; color:var(--muted); }
 .ctrls { grid-column:1; grid-row:2; min-width:0; }
-.ctrls .code { font-size:20px; letter-spacing:4px; }
+.ctrls .fav-list { margin-top:0; }
+.ctrls .my-code { font-size:18px; letter-spacing:2px; }
 .spacer { flex:1; }
 .below { grid-column:1 / -1; grid-row:3; display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(320px,1fr));
   align-items:start; margin-top:16px; max-width:1200px; width:100%; justify-self:center; }
@@ -172,8 +176,7 @@ body.theatre #stage:fullscreen { max-height:none; }
   .below { grid-row:4; }
   body.nochat #chatPanel { display:none; }
   body.theatre .stage-area { max-height:none; }
-  .code { font-size:36px; letter-spacing:6px; }
-  .ctrls .code { font-size:18px; letter-spacing:3px; }
+  .my-code { font-size:18px; letter-spacing:2px; }
 }
 
 /* privacy & safety notice */

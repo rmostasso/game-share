@@ -15,13 +15,14 @@ Before you start:
 - Set the game to **Borderless** (or Windowed Fullscreen) in its display settings. Real Fullscreen often shows up black or not at all. No such option? Right-click the game .exe, Properties, Compatibility, and untick *Disable fullscreen optimizations*.
 - Turn on Windows **Do Not Disturb** and close private windows (chats, email, password manager).
 
-Then send your friend the 6-letter code. Anyone with the code joins automatically, up to 10 viewers. Use **Remove** to kick someone out (they could rejoin with the same code; to lock everyone out, click Stop and Share again for a new code). Both sides see a **Watching: N** count.
+Then send your friend one of your codes. Anyone with a code joins automatically, up to 10 viewers in total. Use **Remove** to kick someone out. They could rejoin with the same code; to keep them out, click Stop, delete the code they used (✕) and any other of your codes they know, then share again. In **Entire screen** mode your codes are hidden on the live page, because viewers can see it (**Copy** still works). Both sides see a **Watching: N** count.
 
 ## Watching
 Type your name and the code, then click **Watch**. Volume slider, Fullscreen (or double-click the video), Leave.
 
 ## Extras
-- **Fixed code:** each streamer keeps the same code every time (saved in the browser). "Change code" makes a new one.
+- **Fixed codes:** each streamer keeps up to 5 codes (saved in the browser), and all of them work while sharing. "Random code" adds one; ✕ deletes one, and it stops working. If a code is in use elsewhere, the others keep working and the page says which one has the problem.
+- **Typing a code:** capital letters, dashes, and mixing up O with 0 or I with 1 don't matter.
 - **Chat** beside the stream, with an emoji picker. Host and viewers can talk.
 - **Fake donations (R$, not real money):** R$ 100 coin rain, R$ 1.000 hearts, R$ 5.000 shakes the stream, R$ 10.000 party, R$ 9.999.999 shows your GIF (max 5 MB, 4096 px), R$ 67 mi goes crazy. Custom amounts play the closest tier. One donation every 4 s per viewer; GIFs at most every 15 s and the 67 mi effect every 30 s for the whole stream.
 - **Laugh button:** plays a random laugh for everyone (streamer too), 30 s cooldown for the whole stream.
@@ -30,7 +31,7 @@ Type your name and the code, then click **Watch**. Volume slider, Fullscreen (or
 
 - **Read-aloud:** donations are read out loud for everyone (streamer can turn it off; muted viewers hear nothing).
 - **Theatre mode** hides everything except the stream and chat; **Hide chat** gives the stream the full width.
-- **Your own code:** type any code (4-20 letters, numbers or dashes) and click "Use this code". Short or obvious codes are easy to guess.
+- **Your own code:** type any code (4-20 letters, numbers or dashes) and click "Use this code" to add it to your list. Short or obvious codes are easy to guess.
 - **Favorites:** while watching, click ☆ Favorite. Next time, click the code on the home screen to join with the last name you used (or "SELECT A NAME").
 - **Quality:** each viewer picks Auto, 1080p60, 720p60, 720p30 or 480p30 next to the volume; the streamer can set a max for everyone.
 - **Dark mode** by default (sun/moon button), and **EN / PT-BR** language switch at the top.

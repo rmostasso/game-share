@@ -11,6 +11,10 @@
   const CODE_RE = /^(?=.{4,20}$)[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
   const normCode = s => String(s || '').toUpperCase().trim().replace(/[\s_]+/g, '-').replace(/[^A-Z0-9-]/g, '')
     .replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 20).replace(/-$/, '');
+  // Two codes with the same key are the same code: dashes, O/0 and I/1 mix-ups don't matter. L is kept, random codes use it.
+  const codeKey = code => code.replace(/-/g, '').replace(/O/g, '0').replace(/I/g, '1');
+  const codePeerId = code => PREFIX + codeKey(code); // host and viewer must both build the PeerJS id here
+  const CODES_MAX = 5;
   const FAV_MAX = 20;
   const NO_NAME = 'SELECT A NAME';
   const MAX_VIEWERS = 10;
@@ -324,37 +328,98 @@
     addChatLine('', '💸 ' + d.from + ' donated ' + FX.formatBRL(d.amount) + (d.msg ? ': ' + d.msg : ''), true);
   }
 
-  // ---------------- Fixed code ----------------
-  let myCode = store.get('gs-code');
-  if (!CODE_RE.test(myCode || '')) { myCode = makeCode(); store.set('gs-code', myCode); }
-  $('myCode').textContent = myCode;
-  $('newCodeBtn').onclick = () => {
-    if (hostPeer) return;
-    if (!confirm('Make a new code? Friends will need the new one; the old one stops working.')) return;
-    myCode = makeCode();
-    store.set('gs-code', myCode);
-    $('myCode').textContent = myCode;
-    setText($('homeStatus'), 'New code ready: ' + myCode, 'ok');
-  };
+  // ---------------- Fixed codes (all of them work while sharing) ----------------
+  let myCodes = []; // newest first
+  function validCodes(a) {
+    const seen = new Set();
+    return a.filter(c => typeof c === 'string').map(normCode).filter(c => {
+      if (!CODE_RE.test(c) || seen.has(codeKey(c))) return false;
+      seen.add(codeKey(c));
+      return true;
+    }).slice(0, CODES_MAX);
+  }
+  function parseCodes(json) { // [] when missing or damaged
+    try { const a = JSON.parse(json); return Array.isArray(a) ? validCodes(a) : []; } catch (e) { return []; }
+  }
+  function loadCodes() {
+    let a = parseCodes(store.get('gs-codes'));
+    // Nothing usable saved: keep this page's list (private mode) or the single code older versions saved.
+    if (!a.length) a = validCodes(myCodes.length ? myCodes : [store.get('gs-code')]);
+    return a.length ? a : [makeCode()];
+  }
+  // Another tab changed the list. Only codes really deleted there stop working here; a cleared or damaged list changes nothing.
+  // Never write to storage in here, or two tabs could keep answering each other.
+  window.addEventListener('storage', e => {
+    if (e.key !== 'gs-codes') return;
+    const now = parseCodes(e.newValue).map(codeKey), before = parseCodes(e.oldValue).map(codeKey);
+    if (!now.length) return;
+    myCodes = parseCodes(e.newValue);
+    renderCodes();
+    for (const h of [...hostCodes]) {
+      const k = codeKey(h.code);
+      if (before.includes(k) && !now.includes(k)) dropHostCode(h);
+    }
+  });
+  function saveCodes(a) {
+    myCodes = a;
+    store.set('gs-codes', JSON.stringify(a));
+    store.set('gs-code', a[0]); // so a removed code can't come back from the old single-code key
+    renderCodes();
+  }
+  function codeLabel(text, masked) {
+    const c = document.createElement('span');
+    c.className = masked ? 'my-code masked' : 'my-code'; // i18n.js never translates a real code, only a masked label
+    c.textContent = text;
+    return c;
+  }
+  function codeChip(codeEl, label, title, onclick) {
+    const wrap = document.createElement('span');
+    wrap.className = 'fav';
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'ghost fav-del'; b.textContent = label;
+    b.title = title; b.setAttribute('aria-label', title);
+    b.onclick = () => onclick(b);
+    wrap.append(codeEl, b);
+    return wrap;
+  }
+  function renderCodes() {
+    $('myCodes').replaceChildren(...myCodes.map(code => codeChip(codeLabel(code), '✕', 'Remove code', () => removeCode(code))));
+  }
+  function addCode(code, random) {
+    const codes = loadCodes(); // read again: another tab may have changed the list
+    if (codes.some(c => codeKey(c) === codeKey(code))) { setText($('homeStatus'), 'You already have that code. Dashes, O/0 and I/1 count as the same.', 'warn'); return false; }
+    if (codes.length >= CODES_MAX) { setText($('homeStatus'), 'You can save up to 5 codes. Remove one first.', 'warn'); return false; }
+    saveCodes([code, ...codes]);
+    const weak = !random && (codeKey(code).length < 8 || /^[A-Z-]+$/.test(code));
+    setText($('homeStatus'), weak ? 'Easy to guess: ' + code + '. Add numbers or make it longer to keep strangers out.' : 'New code ready: ' + code, weak ? 'warn' : 'ok');
+    return true;
+  }
+  function removeCode(code) {
+    if (hostCodes.length) return;
+    if (loadCodes().length < 2) return setText($('homeStatus'), 'You need at least one code. Add a new one first, then remove this one.', 'warn');
+    if (!confirm('Remove the code ' + code + '? It stops working, and friends who use it will need another one.')) return;
+    const left = loadCodes().filter(c => codeKey(c) !== codeKey(code));
+    if (!left.length) return;
+    saveCodes(left);
+    setText($('homeStatus'), 'Code removed: ' + code, 'ok');
+  }
+  saveCodes(loadCodes());
+  $('newCodeBtn').onclick = () => { if (!hostCodes.length) addCode(makeCode(), true); };
   function useCustomCode() {
-    if (hostPeer) return;
+    if (hostCodes.length) return;
     const c = normCode($('customCodeIn').value);
-    if (!CODE_RE.test(c)) return setText($('homeStatus'), 'Codes use 4-20 letters, numbers or dashes.', 'err');
-    myCode = c;
-    store.set('gs-code', myCode);
-    $('myCode').textContent = myCode;
-    $('customCodeIn').value = '';
-    const weak = c.length < 8 || /^[A-Z-]+$/.test(c);
-    setText($('homeStatus'), weak ? 'Easy to guess: ' + myCode + '. Add numbers or make it longer to keep strangers out.' : 'New code ready: ' + myCode, weak ? 'warn' : 'ok');
+    if (!CODE_RE.test(c) || codeKey(c).length < 4) return setText($('homeStatus'), 'Codes use 4-20 letters, numbers or dashes.', 'err'); // dashes don't count
+    if (addCode(c)) $('customCodeIn').value = '';
   }
   $('setCodeBtn').onclick = useCustomCode;
   $('customCodeIn').addEventListener('keydown', e => { if (e.key === 'Enter') useCustomCode(); });
 
   // ---------------- Host (the one sharing) ----------------
-  let hostPeer = null, screenStream = null, shareMode = 'window', sharing = false, soundUntil = 0;
+  let hostCodes = []; // while sharing, one per saved code: { code, label (what the live page shows), peer, chip, dead, note, cls }
+  let screenStream = null, shareMode = 'window', sharing = false, soundUntil = 0;
   let lastTtsAt = 0;
   let lastGifAt = 0, lastMegaAt = 0, opening = 0, gifSeq = 1;
-  const viewers = new Map(); // peerId -> { call, conn, name, lastChat, lastDonate }
+  const viewers = new Map(); // peerId -> { call, conn, name, via (the hostCodes entry they joined through), lastChat, lastDonate }
   const blocked = new Set(); // peerIds removed this session
   const VIDEO = { frameRate: { ideal: 60, max: 60 }, width: { ideal: 1920 }, height: { ideal: 1080 } };
   const AUDIO = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2, sampleRate: 48000 };
@@ -447,17 +512,67 @@
     if (a) a.addEventListener('ended', () => { if (screenStream === stream) setText($('audioStatus'), 'Game sound stopped. Click Stop and start again to get sound back.', 'warn'); });
     const hostName = (cleanName($('nameIn').value) || 'Streamer') + ' ⭐';
     chatSend = text => postChat(hostName, text);
-    $('codeOut').textContent = myCode;
+    saveCodes(loadCodes()); // another tab may have changed the list
+    // On Entire screen viewers see this page too, so the codes are hidden (numbered in the order of the saved list).
+    const masked = shareMode === 'screen';
+    hostCodes = myCodes.map((code, i) => {
+      const label = masked ? 'Code ' + (i + 1) + ' ••••' : code;
+      return { code, label, masked, peer: null, chip: codeChip(codeLabel(label, masked), 'Copy', 'Copy code', b => copyCode(code, b)), dead: false, note: '', cls: '' };
+    });
+    $('codeOut').replaceChildren(...hostCodes.map(h => h.chip));
+    renderCodeProblems();
     setText($('hostStatus'), 'Getting your code ready…');
     if (shareMode !== "screen") playIntro(1); // on Entire screen it would be captured into the stream
-    createHostPeer(0);
+    for (const h of hostCodes) createHostPeer(h, 0);
   }
 
-  function createHostPeer(tries) {
-    const peer = new Peer(PREFIX + myCode, PEER_OPTS);
+  // Tells the host which code is not working; the other codes carry on.
+  function setCodeNote(h, note, cls) { h.note = note; h.cls = cls || ''; renderCodeProblems(); }
+  function renderCodeProblems() {
+    const rows = [];
+    for (const h of hostCodes) {
+      h.chip.classList.toggle('bad', !!h.note);
+      if (!h.note) continue;
+      const row = document.createElement('p');
+      const t = document.createElement('span');
+      t.textContent = h.note;
+      row.append(codeLabel(h.label, h.masked), ' ', t);
+      row.className = 'status ' + h.cls;
+      rows.push(row);
+    }
+    $('codeProblems').replaceChildren(...rows);
+    if (screenStream && hostCodes.every(h => h.dead)) setText($('hostStatus'), 'None of your codes are working. Click Stop and start again.', 'err');
+  }
+  // The code was deleted in another tab: its viewers leave and nobody else gets in with it.
+  function dropHostCode(h) {
+    hostCodes = hostCodes.filter(x => x !== h); // first, so its retries and reconnects stop
+    for (const [id, v] of [...viewers]) if (v.via === h) dropViewer(id);
+    h.peer.destroy();
+    h.chip.remove();
+    renderCodeProblems();
+  }
+
+  function createHostPeer(h, tries) {
+    const peer = new Peer(codePeerId(h.code), PEER_OPTS);
+    const mine = () => h.peer === peer && hostCodes.includes(h);
     let opened = false;
-    hostPeer = peer;
-    peer.on('open', () => { opened = true; renderPeople(); });
+    h.peer = peer;
+    peer.on('open', () => {
+      if (!mine()) return;
+      opened = true;
+      h.dead = false;
+      setCodeNote(h, '');
+      // Back after a drop: a call that never connected may have been lost on the way, so call again.
+      for (const [id, v] of viewers) {
+        if (v.via !== h) continue;
+        const lost = v.call, pc = lost && lost.peerConnection;
+        if (pc && !/^(new|connecting)$/.test(pc.connectionState)) continue;
+        callViewer(id);
+        if (lost && v.call !== lost) lost.close();
+        if (v.oldCall) { clearTimeout(v.oldTimer); v.oldTimer = setTimeout(() => settleRecall(v), 8000); } // full time for the new call
+      }
+      renderPeople();
+    });
     peer.on('connection', conn => {
       // JSON only: PeerJS' binary chunking has no size limits, so binary connections are refused.
       if (conn.serialization !== 'json' || opening >= 5) { conn.close(); return; }
@@ -468,7 +583,7 @@
       conn.on('close', settle);
       conn.on('open', () => {
         settle();
-        if (hostPeer !== peer) return conn.close();
+        if (!mine()) return conn.close();
         const id = conn.peer;
         if (viewers.has(id) || blocked.has(id)) {
           if (blocked.has(id)) send(conn, { type: 'kicked' });
@@ -482,29 +597,33 @@
         }
         const raw = cleanName(conn.metadata && conn.metadata.name).replace(/⭐|donated|played a laugh/gi, '').trim();
         const name = (raw || 'Viewer') + ' #' + id.slice(-4).toUpperCase();
-        addViewer(id, conn, name);
+        addViewer(id, conn, name, h);
         conn.on('data', msg => onViewerData(id, conn, msg));
         conn.on('close', () => { const v = viewers.get(id); if (v && v.conn === conn) dropViewer(id); });
       });
     });
-    peer.on('disconnected', () => { if (!peer.destroyed && hostPeer === peer) peer.reconnect(); });
+    // Wait a moment first: PeerJS also fires this halfway through destroy(), and reconnecting there would leave a
+    // stray connection holding the code. It also stops several codes from hammering the server when the network drops.
+    peer.on('disconnected', () => { setTimeout(() => { if (mine() && peer.disconnected && !peer.destroyed) peer.reconnect(); }, 1000); });
     peer.on('error', err => {
-      if (hostPeer !== peer) return;
+      if (!mine()) return;
       // The fixed code can stay reserved for a moment after the last share; wait and retry.
       if (err.type === 'unavailable-id' && !opened) {
         peer.destroy();
         if (tries < 20) {
-          setText($('hostStatus'), tries < 3
+          setCodeNote(h, tries < 3
             ? 'Your code is still being released from last time… retrying (' + (tries + 1) + '/20)'
             : 'That code looks taken. If someone else uses it, click Stop and pick another code.', 'warn');
-          setTimeout(() => { if (hostPeer === peer) createHostPeer(tries + 1); }, 3000);
+          setTimeout(() => { if (mine()) createHostPeer(h, tries + 1); }, 3000);
         } else {
-          setText($('hostStatus'), 'That code is taken. Click Stop and pick another code.', 'err');
+          h.dead = true;
+          setCodeNote(h, 'That code is taken. Click Stop and pick another code.', 'err');
         }
         return;
       }
       if (err.type === 'peer-unavailable') return; // a viewer left mid-handshake
-      setText($('hostStatus'), 'Connection problem (' + err.type + '). Stop and start again.', 'err');
+      if (!opened) h.dead = true;
+      setCodeNote(h, 'Connection problem (' + err.type + '). Stop and start again.', 'err');
     });
   }
 
@@ -515,10 +634,20 @@
     v.oldCall = null;
     try { if (old) old.close(); } catch (e) { /* ignore */ }
   }
+  // The viewer never answered the new call but still gets the old one: keep the old video instead of cutting them off.
+  function settleRecall(v) {
+    const call = v.call, old = v.oldCall;
+    const pc = call && call.peerConnection, oldPc = old && old.peerConnection;
+    if (!oldPc || oldPc.connectionState !== 'connected' || (pc && pc.remoteDescription)) return closeOldCall(v);
+    v.call = old;
+    v.oldCall = null;
+    if (call) call.close();
+  }
   function callViewer(id) {
     const v = viewers.get(id);
-    if (!v || !hostPeer) return;
-    const call = hostPeer.call(id, screenStream, { sdpTransform: stereoSdp });
+    if (!v || !screenStream || !v.via.peer.open) return;
+    // Call from the code they typed: viewers refuse video from any other.
+    const call = v.via.peer.call(id, screenStream, { sdpTransform: stereoSdp });
     v.call = call;
     const pc = call.peerConnection;
     let lostTimer = null;
@@ -534,8 +663,8 @@
     call.on('close', () => { if (mine()) dropViewer(id); });
     call.on('error', () => { if (mine()) dropViewer(id); });
   }
-  function addViewer(id, conn, name) {
-    viewers.set(id, { call: null, conn, name, lastChat: 0, lastDonate: 0, img: {}, msgs: [] });
+  function addViewer(id, conn, name, via) {
+    viewers.set(id, { call: null, conn, name, via, lastChat: 0, lastDonate: 0, img: {}, msgs: [] });
     callViewer(id);
     renderPeople();
     addChatLine('', '👋 ' + name + ' joined', true);
@@ -579,12 +708,12 @@
       const pc = v.call && v.call.peerConnection;
       if (pc && pc.connectionState === 'connected') tuneSenders(pc, v);
     } else if (msg.type === 'recall') {
-      if (now - (v.lastRecall || 0) < 15000 || now - lastRecallAny < 3000 || !screenStream || v.oldCall) return;
+      if (now - (v.lastRecall || 0) < 15000 || now - lastRecallAny < 3000 || !screenStream || v.oldCall || !v.via.peer.open) return;
       v.lastRecall = now;
       lastRecallAny = now;
       v.oldCall = v.call;
       callViewer(id); // new video first; the viewer switches to it, then the old one is closed
-      v.oldTimer = setTimeout(() => closeOldCall(v), 8000);
+      v.oldTimer = setTimeout(() => settleRecall(v), 8000);
     } else if (msg.type === 'chat') {
       if (now - v.lastChat < CHAT_GAP) return;
       const text = cleanText(msg.text, 200);
@@ -637,7 +766,7 @@
     send(v.conn, { type: 'kicked' });
     blocked.add(id);
     dropViewer(id, 500);
-    setTimeout(() => setText($('hostStatus'), 'Removed. If they keep coming back: Stop, then pick another code.', 'warn'), 600);
+    setTimeout(() => setText($('hostStatus'), 'Removed. To keep them out: Stop, then delete the code they used (' + v.via.label + ') and any other code they know.', 'warn'), 600);
   }
 
   function dropViewer(id, delay) {
@@ -719,7 +848,10 @@
     for (const id of [...viewers.keys()]) dropViewer(id);
     if (screenStream) screenStream.getTracks().forEach(t => t.stop());
     screenStream = null;
-    if (hostPeer) { const p = hostPeer; hostPeer = null; p.destroy(); }
+    const codes = hostCodes;
+    hostCodes = [];
+    for (const h of codes) h.peer.destroy();
+    renderCodeProblems();
     chatSend = null;
     $('preview').srcObject = null;
     $('people').replaceChildren();
@@ -818,7 +950,7 @@
     gotStream = false;
     $('watchBtn').disabled = true;
     setText($('homeStatus'), 'Connecting…');
-    const hostId = PREFIX + code;
+    const hostId = codePeerId(code);
     const peer = new Peer(PEER_OPTS);
     viewPeer = peer;
     watchTimer = setTimeout(() => watchFail('No answer. Check the code and that your friend is sharing.'), 25000);
@@ -1048,11 +1180,11 @@
   // ---------------- Buttons ----------------
   $('shareBtn').onclick = startShare;
   $('stopBtn').onclick = stopShare;
-  $('copyBtn').onclick = async () => {
-    try { await navigator.clipboard.writeText(myCode); $('copyBtn').textContent = 'Copied'; }
-    catch (e) { $('copyBtn').textContent = 'Select and copy'; }
-    setTimeout(() => { $('copyBtn').textContent = 'Copy code'; }, 1500);
-  };
+  async function copyCode(code, btn) {
+    try { await navigator.clipboard.writeText(code); btn.textContent = 'Copied'; }
+    catch (e) { btn.textContent = 'Select and copy'; }
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+  }
   $('watchBtn').onclick = () => startWatch();
   $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') startWatch(); });
   $('leaveBtn').onclick = () => leaveWatch(false);
@@ -1060,7 +1192,7 @@
   $('vol').oninput = e => { $('remote').volume = Number(e.target.value); if (!(Number(e.target.value) > 0)) stopSpeech(); };
   $('fsBtn').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen(); };
   $('remote').ondblclick = () => $('fsBtn').onclick();
-  window.addEventListener('beforeunload', () => { if (hostPeer) hostPeer.destroy(); if (viewPeer) viewPeer.destroy(); });
+  window.addEventListener('beforeunload', () => { for (const h of hostCodes) h.peer.destroy(); if (viewPeer) viewPeer.destroy(); });
   showView('home');
 
   // Test hook, only on localhost with ?test (used for automated checks, never on the live site).
