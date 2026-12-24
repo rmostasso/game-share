@@ -51,6 +51,7 @@ Type your name and the code, then click **Watch**. Volume slider, Fullscreen (or
 
 - Stream, chat and GIFs go directly between the PCs. The streamer and each viewer can see each other's IP address, and everyone sees the names typed.
 - Codes are matched through the free PeerJS server (0.peerjs.com), which also sees viewers' typed names; Google's STUN servers help find the connection. Both see your IP. In Chrome and Edge, donation read-aloud may use Microsoft or Google online voices.
+- Your codes, the last code you watched, favorites, name and settings are saved in your browser; clear the site's data to erase them. The page is hosted on GitHub Pages, so GitHub sees your IP when you open it.
 - Donations are fake: no real money is ever sent or charged.
 - For adults and trusted friends. Only share or upload content you have the right to use.
 - Problems or takedown requests: open an issue on this repository.
